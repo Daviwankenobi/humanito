@@ -52,7 +52,7 @@ export class Bosque {
   }
   // el punto más cercano a (x, z) que queda a d o más de todos los troncos
   despeja(x, z, d = .5) {
-    const bien = (x, z) => this.circulos().every(a => Math.hypot(x - a.x, z - a.z) >= d - TRONCO + (a.r ?? TRONCO) - 1e-4); if (bien(x, z)) return { x, z };
+    const bien = (x, z) => this.circulos().every(a => Math.hypot(x - a.x, z - a.z) >= d - TRONCO + (a.r ?? TRONCO) - 1e-4) && !this.ocupado?.(x, z); if (bien(x, z)) return { x, z };
     for (let r = .05; r < 4; r += .05) for (let i = 0; i < 24; i++) { const g = i * Math.PI / 12, px = x + Math.cos(g) * r, pz = z + Math.sin(g) * r; if (bien(px, pz)) return { x: px, z: pz }; }
     return { x, z };
   }

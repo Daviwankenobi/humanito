@@ -56,7 +56,7 @@ export class Vida {
   enSuMano(c, dt) { if (c.T.enMano) return this.enMano?.(c, dt); const u = dt * 180, s = x => 1 - (1 - x) ** u; c.bk = (c.bk ?? 0) + ((c.baja ?? 0) - (c.bk ?? 0)) * s(.06); const o = this.desfase(c), k = Math.min(1, c.mano += .02 * u); c.pos.lerp(this.yo.agarre('D').add(o), k); if (c.tipo === 'carne') { const e = o.clone().normalize(); c.rot.slerp(Q().setFromAxisAngle(e, 1.5 * c.bk).multiply(Q().setFromUnitVectors(V(1, 0, 0), e)), s(k * .3)); } else if (c.sosten) c.rot.slerp(Q().setFromAxisAngle(V(Math.cos(this.yo.giro), 0, -Math.sin(this.yo.giro)), 1.25 * (c.baja ?? 0)).multiply(c.sosten), s(.09)); }
   // ---- cada cuadro
   pensar(dt) {
-    this.t += dt; const { yo } = this; this.hambre = Math.min(1, this.hambre + dt * .0032); this.animo = Math.max(0, this.animo - dt * .0012); this.cariño = Math.max(0, this.cariño - dt); yo.decaido += ((this.hambre > .8 ? 1 : 0) - yo.decaido) * Math.min(1, dt);
+    this.t += dt; const { yo } = this; if (!this.vacio) { this.hambre = Math.min(1, this.hambre + dt * .0032); this.animo = Math.max(0, this.animo - dt * .0012); } this.cariño = Math.max(0, this.cariño - dt); yo.decaido += ((this.hambre > .8 && !this.vacio ? 1 : 0) - yo.decaido) * Math.min(1, dt);
     this.canastoYlugar(dt);
     if (yo.estado !== 'depie') { if (this.tarea) this.cancelar(); yo.mira = this.ojos; } else {
       if (this.tarea) { if (this.tarea.next(dt).done) { this.tarea = null; this.ocio = false; } } if (!this.tarea && (this.piensa -= dt) <= 0) { this.piensa = .2; this.elegir(); } if (!this.tarea) this.mirarAlgo();
@@ -65,11 +65,16 @@ export class Vida {
       const m = c.t0 > this.t - .35 ? 0 : c.hasta < this.t ? 0 : 1; c.escala += (m - c.escala) * Math.min(1, dt * 12); if (c.hasta < this.t && c.escala < .03) { this.quitar(c); continue; } if (c.en === 'mundo' && (c.pos.y < yo.raiz.y - 14 || c.pos.y < -60 || hyp(c.pos, yo.raiz) > 18)) { if (c.tipo === 'pelota') { c.b.setTranslation(yo.raiz.clone().add(V(.3, .6, .3)), true); c.b.setLinvel(V(), true); } else this.quitar(c); }
     }
     const libres = this.cosas.filter(c => c.T.valor && c.en === 'mundo'); if (libres.length > 6) libres[0].hasta = Math.min(libres[0].hasta, this.t);
-    if (this.t > this.globoHasta) { const u = this.t % 8, b = this.pel; this.globo = yo.estado !== 'depie' ? null : this.tarea && !this.ocio ? null : this.hambre > .5 && u < 4 ? 'comida' : this.hambre <= .5 && this.turno === 'tuyo' && b?.en === 'mundo' && u > 4 && this.t - this.toqueT > 10 ? 'pelota' : null; }
+    if (this.t > this.globoHasta) { const u = this.t % 8, b = this.pel; this.globo = yo.estado !== 'depie' || this.vacio ? null : this.tarea && !this.ocio ? null : this.hambre > .5 && u < 4 ? 'comida' : this.hambre <= .5 && this.turno === 'tuyo' && b?.en === 'mundo' && u > 4 && this.t - this.toqueT > 10 ? 'pelota' : null; }
   }
   decir(g, s = 2.2) { this.globo = g; this.globoHasta = this.t + s; }
+  // el juego de la consulta parte con el espacio limpio: sin canasto, comida ni pelota, y mientras dura no le da hambre. Al terminar, todo reaparece a su lado
+  vaciar(si) {
+    this.vacio = si; this.globo = null; this.globoHasta = 0; this.piensa = .6; this.lejosT = 0; if (!si) { this.toqueT = this.t; return; }
+    this.cancelar(); for (const c of [...this.cosas]) this.quitar(c); this.mig.length = 0; const n = this.can; if (n.b) this.mundo.removeRigidBody(n.b); n.b = null; n.pos.y = -999; n.m.visible = false; n.espera.fill(.1);
+  }
   canastoYlugar(dt) {
-    const { yo, can } = this; if (yo.estado === 'depie') { const mal = !can.b || hyp(can.pos, yo.raiz) > 4.5 || Math.abs(can.pos.y - yo.raiz.y) > .3; this.lejosT = mal ? this.lejosT + dt : 0; if (this.lejosT > (can.b ? 1.2 : .1)) { this.lejosT = 0; this.ponerCanasto(); } }
+    if (this.vacio) return; const { yo, can } = this; if (yo.estado === 'depie') { const mal = !can.b || hyp(can.pos, yo.raiz) > 4.5 || Math.abs(can.pos.y - yo.raiz.y) > .3; this.lejosT = mal ? this.lejosT + dt : 0; if (this.lejosT > (can.b ? 1.2 : .1)) { this.lejosT = 0; this.ponerCanasto(); } }
     if (!can.b) return; for (let i = 0; i < 3; i++) if (!can.lugares[i] && (can.espera[i] -= dt) <= 0) { const c = this.crear(['manzana', 'carne', 'pan'][i], this.lugarEnCanasto(i), 'canasto'); c.rot.setFromEuler(new THREE.Euler(i === 1 ? 0 : .3, i === 1 ? .6 : i * 2 + 1, i === 1 ? -1.15 : .25)); c.b.setRotation(c.rot, true); can.lugares[i] = c; }
   }
   mirarAlgo() { const { yo } = this; let m = null, dm = 3; for (const c of this.cosas) if (c.en === 'tuya' || (c.tipo === 'pelota' && c.en === 'mundo' && V().copy(c.b.linvel()).length() > .6)) { const d = c.pos.distanceTo(yo.raiz); if (d < dm) { dm = d; m = c; } } yo.mira = m ? m.pos : this.ojos; }
