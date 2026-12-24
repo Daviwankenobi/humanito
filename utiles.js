@@ -43,7 +43,7 @@ export class Utiles {
   dibujar() { const { lote: l } = this; for (const c of this.cosas) { const { position: p, quaternion: q, scale: s } = c.m, u = c.vista ??= { p: V(), q: Q(), s: 0 }; if (u.p.equals(p) && u.q.equals(q) && u.s === s.x) continue; if (!u.s) { l.setVisibleAt(c.molde.n, true); l.visible = true; } u.p.copy(p); u.q.copy(q); u.s = s.x; c.m.updateMatrix(); l.setMatrixAt(c.molde.n, c.m.matrix); } } // solo se toca lo que se movió
   sitio(d) { return this.mesa.punto(d.a, d.b).add(V(0, d.medio[1] + (d.sobre ? this.alto[d.sobre] : 0) + .012, 0)); }
   crear(d) {
-    const { R, vida, mesa } = this, c = vida.crear('util', this.sitio(d), 'mundo', { m: d.m, medio: d.medio, duerme: true, col: [R.ColliderDesc.cuboid(...d.medio)], perdida: () => this.volver(c) }); Object.assign(c, { id: d.id, clase: d.tipo, molde: d, fuera: 0 }); c.rot.setFromAxisAngle(ARRIBA, mesa.giro + d.giro); c.b.setRotation(c.rot, true); this.cosas.push(c); return c;
+    const { R, vida, mesa } = this, c = vida.crear('util', this.sitio(d), 'mundo', { m: d.m, caja: d.medio, duerme: true, col: [R.ColliderDesc.cuboid(...d.medio)], perdida: () => this.volver(c) }); Object.assign(c, { id: d.id, clase: d.tipo, molde: d, fuera: 0 }); c.rot.setFromAxisAngle(ARRIBA, mesa.giro + d.giro); c.b.setRotation(c.rot, true); this.cosas.push(c); return c;
   }
   volver(c) { const p = this.sitio(c.molde); p.y += .12; c.rot.setFromAxisAngle(ARRIBA, this.mesa.giro + c.molde.giro); c.pos.copy(p); c.b.setTranslation(p, true); c.b.setRotation(c.rot, true); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); c.fuera = 0; c.escala = .01; } // se perdió: reaparece en la mesa
   donde(c) { // en qué está: 'mesa', 'mochila', 'caja', 'mano' o nada (el piso u otra parte)
@@ -69,7 +69,7 @@ export class Utiles {
       if (c.en !== 'mundo') { c.entra = null; c.boca = c.veces = 0; continue; }
       if (c.entra) { const e = c.entra, k = e.t = Math.min(1, e.t + dt * 5); c.pos.lerpVectors(e.p, e.a, k); c.rot.slerpQuaternions(e.q, e.r, k); c.b.setTranslation(c.pos, true); c.b.setRotation(c.rot, true); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); if (k === 1) c.entra = null; continue; }
       if (c.pos.y - mesa.y < g.alto - .06 || (c.veces ?? 0) > 1 || this.donde(c) !== 'mochila' || V().copy(c.b.linvel()).length() > 1) { c.boca = 0; continue; } if ((c.boca = (c.boca ?? 0) + dt) < .15) continue;
-      const [x, y, z] = c.medio, largo = z > x, angosto = Math.min(x, z), r = Q().setFromAxisAngle(ARRIBA, mesa.giro + g.giro + (largo ? Math.PI / 2 : 0)), parado = angosto * 2 > .18; if (parado) r.multiply(Q().setFromAxisAngle(largo ? V(0, 0, 1) : V(1, 0, 0), Math.PI / 2)); // a lo ancho de la mochila; lo que es muy grande entra de canto
+      const [x, y, z] = c.caja, largo = z > x, angosto = Math.min(x, z), r = Q().setFromAxisAngle(ARRIBA, mesa.giro + g.giro + (largo ? Math.PI / 2 : 0)), parado = angosto * 2 > .18; if (parado) r.multiply(Q().setFromAxisAngle(largo ? V(0, 0, 1) : V(1, 0, 0), Math.PI / 2)); // a lo ancho de la mochila; lo que es muy grande entra de canto
       c.entra = { t: 0, p: c.pos.clone(), q: c.rot.clone(), a: mesa.punto(g.a, g.b).setY(mesa.y + g.alto + (parado ? angosto : y) - .02), r }; c.boca = 0; c.veces = (c.veces ?? 0) + 1;
     }
   }

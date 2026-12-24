@@ -39,7 +39,7 @@ export class Cometa {
     yo.postura = h => this.postura(h);
   }
   get activo() { return this.fase !== 'nada'; }
-  alternar() { if (this.fase === 'nada') this.espera = true; else if (this.fase === 'cometa') this.apagar(); else this.espera = false; } // botón del reloj
+  alternar() { if (this.fase === 'nada') this.espera = true; else if (this.fase === 'cometa') this.apagar(); else this.espera = false; } // botón del menú
   apagar() { this.fase = 'nada'; this.suena('cometaFin'); }
   punto(s, x, y, z) { const { raiz, giro } = this.yo, m = s === 'I' ? 1 : -1, c = Math.cos(giro), n = Math.sin(giro); return V(raiz.x + x * m * c + z * n, raiz.y + y, raiz.z - x * m * n + z * c); }
   *guion() { // junta energía, mira hacia arriba y cambia
