@@ -50,14 +50,14 @@ function tubo(puntos, radio, color, lados, anillos, ref, junto = 1) {
 }
 // puntos repartidos parejo sobre una esfera: los centros de los "copos" de hojas
 const COPOS = Array.from({ length: 20 }, (_, i) => { const y = 1 - (i + .5) / 10, r = Math.sqrt(1 - y * y), a = i * 2.39996; return V(Math.cos(a) * r, y, Math.sin(a) * r); });
-export function arbol(v = 0) { // árbol de juguete de 2,5 de alto, parado en y = 0
-  const az = i => azar(v * 31 + i * 7 + 1), partes = [], madera = C('#8a5430'), surco = C('#54301a'), raiz = C('#3d2313'), AR = V(0, 1, 0), ADE = V(0, 0, 1), giro = az(0) * 6.28;
+function armar(v) { // las piezas del árbol sin unir: "tallo" (tronco), "raices" y el resto (ramas y copa)
+  const az = i => azar(v * 31 + i * 7 + 1), partes = [], raices = [], madera = C('#8a5430'), surco = C('#54301a'), raiz = C('#3d2313'), AR = V(0, 1, 0), ADE = V(0, 0, 1), giro = az(0) * 6.28;
   const corteza = (t, a, p, k) => { const s = paso(.3, .95, Math.cos(a * 5 + Math.sin(p.y * 5 + v) * 1.1)); k.copy(madera).lerp(surco, s * .8).lerp(raiz, .7 * paso(.55, 0, p.y)); };
   const comba = (v - 1) * .05 + .03; // tronco algo curvado, distinto en cada variante
   partes.push(tubo([V(0, 0, 0), V(comba, .5, .01), V(-comba * .5, 1.1, -.01), V(comba * .3, 1.75, 0)],
     (t, a, c) => (.14 - .045 * t) * (1 - .09 * paso(.3, .95, Math.cos(a * 5 + Math.sin(c.y * 5 + v) * 1.1))) + .09 * Math.exp(-c.y / .11), corteza, 16, 11, ADE, 1.5));
   for (let i = 0; i < 5; i++) { const g = i / 5 * 6.28 + giro + (az(i + 3) - .5) * .4, l = .3 + az(i + 9) * .07, x = Math.cos(g), z = Math.sin(g); // raíces redondeadas
-    partes.push(tubo([V(x * .07, .24, z * .07), V(x * .19, .08, z * .19), V(x * l, .012, z * l)], t => t > .99 ? .002 : .078 * Math.sqrt(1 - t * .8), corteza, 7, 4, AR)); }
+    raices.push(tubo([V(comba * .6 + x * .03, .25, z * .03), V(x * .19, .08, z * .19), V(x * l, .012, z * l)], t => t > .99 ? .002 : .078 * Math.sqrt(1 - t * .8), corteza, 7, 4, AR)); }
   for (const [i, s] of [[0, 1], [1, -1]]) { const g = giro + (s > 0 ? 0 : Math.PI) + (az(i + 14) - .5) * .5, x = Math.cos(g), z = Math.sin(g), y = 1.02 + i * .16; // dos ramas gruesas
     partes.push(tubo([V(0, y, 0), V(x * .2, y + .24, z * .2), V(x * .38, y + .55, z * .38)], t => .085 - .045 * t, corteza, 8, 4, ADE)); }
   // copa: siete masas de hojas montadas unas sobre otras
@@ -83,8 +83,63 @@ export function arbol(v = 0) { // árbol de juguete de 2,5 de alto, parado en y 
     for (const cara of [[raiz, lomo, iz], [raiz, de, lomo], [lomo, punta, iz], [lomo, de, punta]]) for (const p of cara) { P.push(p.x, p.y, p.z); N.push(e.x, e.y, e.z); const s = p === punta ? 1.1 : p === raiz ? .72 : .95; col.push(k.r * s, k.g * s, k.b * s); I.push(I.length); }
   }
   const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); h.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); h.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); h.setIndex(I); partes.push(h);
-  const g = unir(partes), pos = g.attributes.position; for (let i = 0; i < pos.count; i++) if (pos.getY(i) < 0) pos.setY(i, 0); g.computeBoundingBox(); g.scale(1, 2.5 / g.boundingBox.max.y, 1); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+  const tallo = partes.shift(), ramas = partes; let alto = 0; for (const q of [tallo, ...ramas]) { q.computeBoundingBox(); alto = Math.max(alto, q.boundingBox.max.y); }
+  for (const q of [tallo, ...raices, ...ramas]) { const p = q.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0); q.scale(1, 2.5 / alto, 1); } // todo parado en y = 0 y de 2,5 de alto
+  return { tallo, raices, ramas };
 }
+const cerrar = g => { g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
+export function arbol(v = 0) { const { tallo, raices, ramas } = armar(v); return cerrar(unir([tallo, ...raices, ...ramas])); } // árbol de juguete de 2,5 de alto
+
+// ---- tala
+// corta una geometría por el plano y = c y se queda con lo de abajo (s = -1) o lo de arriba (s = 1); anota los puntos del corte
+function rebanar(g, c, s, borde) {
+  const P = [], N = [], C3 = [], p = g.attributes.position, n = g.attributes.normal, col = g.attributes.color, ix = g.index.array;
+  const vert = i => [p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), col.getX(i), col.getY(i), col.getZ(i)], mete = a => { P.push(a[0], a[1], a[2]); N.push(a[3], a[4], a[5]); C3.push(a[6], a[7], a[8]); };
+  for (let t = 0; t < ix.length; t += 3) {
+    const tri = [vert(ix[t]), vert(ix[t + 1]), vert(ix[t + 2])], sale = [];
+    for (let i = 0; i < 3; i++) { const a = tri[i], b = tri[(i + 1) % 3], da = (a[1] - c) * s, db = (b[1] - c) * s; if (da >= 0) sale.push(a); if ((da >= 0) !== (db >= 0)) { const k = da / (da - db), m = a.map((x, j) => x + (b[j] - x) * k); sale.push(m); borde?.push(V(m[0], c, m[2])); } }
+    for (let i = 1; i + 1 < sale.length; i++) { mete(sale[0]); mete(sale[i]); mete(sale[i + 1]); }
+  }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(C3, 3)); o.setIndex([...Array(P.length / 3).keys()]); return o;
+}
+const redondel = pts => { const c = pts.reduce((s, p) => s.add(p), V()).divideScalar(pts.length || 1), r = pts.reduce((s, p) => s + Math.hypot(p.x - c.x, p.z - c.z), 0) / (pts.length || 1); pts.sort((a, b) => Math.atan2(a.z - c.z, a.x - c.x) - Math.atan2(b.z - c.z, b.x - c.x)); return { x: c.x, z: c.z, r, pts: pts.filter((p, i) => !i || p.distanceTo(pts[i - 1]) > 1e-4) }; };
+const formas = [], cortes = new Map();
+// dónde está y cuánto mide el tronco a la altura h (coordenadas del árbol)
+export function troncoEn(v, h) { const k = v + ':' + h.toFixed(3); let o = cortes.get(k); if (!o) { const borde = []; rebanar((formas[v] ??= armar(v)).tallo, h, -1, borde).dispose(); cortes.set(k, o = redondel(borde)); } return o; }
+// lo mismo a cualquier altura, leído de una tabla: calcular el corte exacto en cada golpe daba un tirón
+const perfiles = [], PASO = .03; export function perfilTronco(v, y) {
+  const L = perfiles[v] ??= Array.from({ length: 36 }, (_, i) => { const t = redondel((b => (rebanar((formas[v] ??= armar(v)).tallo, .01 + i * PASO, -1, b).dispose(), b))([])); return [t.x, t.z, t.r]; });
+  const q = Math.max(0, Math.min(34.999, (y - .01) / PASO)), i = Math.floor(q), k = q - i, m = j => L[i][j] + (L[i + 1][j] - L[i][j]) * k; return { x: m(0), z: m(1), r: m(2) };
+}
+export const ALTO_LENO = 1.3; // hasta dónde llega el leño
+export function piezasArbol(v, h) { // tocón (hasta h), leño (de h a 1,3) y copa (de ahí para arriba, con ramas y hojas)
+  const { tallo, raices, ramas } = formas[v] ??= armar(v), bajo = [], alto = [], abajo = rebanar(tallo, h, -1, bajo), resto = rebanar(tallo, h, 1), leno = rebanar(resto, ALTO_LENO, -1, alto), punta = rebanar(resto, ALTO_LENO, 1); resto.dispose();
+  return { tocon: cerrar(unir([abajo, ...raices])), leno: cerrar(leno), copa: cerrar(unir([punta, ...ramas])), bajo: redondel(bajo), alto: redondel(alto) };
+}
+// ---- madera al descubierto: cara con anillos, a partir de triángulos sueltos que miran hacia "hacia"
+const CLARA = C('#eecb8f'), ANILLO = C('#b98a52'), ORILLA = C('#8a5a32');
+export function madera(lista) { // lista de { pts: [a, b, c, ...de a tres], centro, r, hacia }
+  const P = [], col = [], k = C(0), u = V(), w = V();
+  for (const { pts, centro, r, hacia } of lista) for (let t = 0; t + 2 < pts.length; t += 3) {
+    let [a, b, c] = [pts[t], pts[t + 1], pts[t + 2]]; if (u.copy(b).sub(a).cross(w.copy(c).sub(a)).dot(hacia) < 0) [b, c] = [c, b];
+    for (const p of [a, b, c]) { P.push(p.x, p.y, p.z); const f = Math.hypot(p.x - centro.x, p.z - centro.z) / r; k.copy(CLARA).lerp(ANILLO, paso(.2, .9, Math.sin(f * 13))).lerp(ORILLA, paso(.86, 1, f)); col.push(k.r, k.g, k.b); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+}
+export function hacha(r) { // de piedra: mango curvo, cabeza de pedernal tallado y amarras de cuero. Origen donde la toma la mano derecha; +Y hacia la cabeza, filo hacia +X
+  const az = i => azar(i * 3 + 5), palo = C('#9a6a3a'), veta = C('#6d4523'), cuero = C('#6a3d1e'), cuero2 = C('#8d5a2e'), partes = [];
+  partes.push(tubo([V(0, -.17, 0), V(.008, 0, 0), V(-.006, .22, 0), V(0, .44, 0)], t => t < .001 || t > .999 ? .001 : (t < .05 ? .026 : .0225 - .006 * t + .003 * Math.max(0, .15 - t) * 8), (t, a, p, k) => k.copy(palo).lerp(veta, .5 + .5 * Math.sin(a * 3 + t * 17)), 8, 12, V(0, 0, 1)));
+  // cabeza: contorno en el plano del filo y dos lomos, con caras planas como piedra golpeada
+  const borde = [[-.068, .362], [-.072, .418], [-.028, .436], [.03, .44], [.082, .466], [.114, .448], [.126, .398], [.116, .34], [.088, .312], [.05, .338], [-.02, .346]].map(([x, y]) => V(x, y, 0)), P = [], col = [], k = C(0), gris = C('#6f747b'), oscuro = C('#474b52'), filo = C('#c9ced6');
+  const tri = (a, b, c, n) => { let t = [a, b, c]; const u = V().copy(b).sub(a).cross(V().copy(c).sub(a)); if (u.z * n < 0) t = [a, c, b]; const x = (a.x + b.x + c.x) / 3; k.copy(gris).lerp(oscuro, az(P.length) * .9).lerp(filo, paso(.055, .11, x) * (.6 + .4 * az(P.length + 7))); for (const p of t) { P.push(p.x, p.y, p.z); col.push(k.r, k.g, k.b); } };
+  for (const n of [-1, 1]) { const med = borde.map((p, i) => V(.012 + (p.x - .012) * .58, .392 + (p.y - .392) * .58, n * (.028 + .006 * az(i + n + 3)) * (p.x > .06 ? .45 : 1))), c = V(.0, .394, n * .032); borde.forEach((p, i) => { const j = (i + 1) % borde.length; tri(p, borde[j], med[i], n); tri(borde[j], med[j], med[i], n); tri(med[i], med[j], c, n); }); }
+  const cab = new THREE.BufferGeometry(); cab.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); cab.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); cab.computeVertexNormals(); cab.setIndex([...Array(P.length / 3).keys()]); partes.push(cab);
+  // amarras cruzadas por delante y por atrás de la piedra, y dos vueltas bajo la cabeza
+  for (const s of [-1, 1]) partes.push(tubo([V(-.03, .392 - s * .05, 0), V(-.012, .392 - s * .03, .034), V(.018, .392 + s * .03, .034), V(.03, .392 + s * .05, 0), V(.018, .392 + s * .03, -.034), V(-.012, .392 - s * .03, -.034), V(-.03, .392 - s * .05, 0)], () => .0085, (t, a, p, q) => q.copy(cuero).lerp(cuero2, .5 + .5 * Math.sin(t * 90)), 5, 18, V(.3, 1, .2)));
+  for (const y of [.29, .308]) partes.push(tubo(Array.from({ length: 9 }, (_, i) => V(-.004 + Math.cos(i * Math.PI / 4) * .022, y + i * .0015, Math.sin(i * Math.PI / 4) * .022)), () => .008, (t, a, p, q) => q.copy(cuero2).lerp(cuero, .5 + .5 * Math.sin(t * 40)), 5, 10, V(0, 1, 0)));
+  const o = new THREE.Group(), m = malla(unir(partes), mat({ roughness: .62 })); o.add(m); o.userData = { masa: m, pulpa: C('#eecb8f'), extra: [] }; return o;
+}
+
 export function brote(r) { // arbolito recién sacado, con su pan de tierra; el origen es el centro de la tierra
   const tierra = C('#5a3720'), osc = C('#37210f'), verde = C('#4f9a35'), claro = C('#b3d84a');
   const partes = [bola(d => r * .8 * (1 + .13 * ruido(d.x * 4, d.y * 4, d.z * 4) + .05 * azar(Math.round(d.x * 9) + Math.round(d.y * 9) * 13 + Math.round(d.z * 9) * 71)), (d, k) => k.copy(tierra).lerp(osc, .5 + .6 * ruido(d.x * 7, d.y * 7, d.z * 7)), 16, 11)];

@@ -14,6 +14,10 @@ p{margin:0 0 12px}
 #entrar:hover{background:#ffdc78}#entrar:focus-visible{outline:4px solid #fff;outline-offset:3px}#entrar[hidden]{display:none}
 </style></head><body>
 <div id="panel"><h1>Humanito en tu cuarto</h1><p id="estado">Cargando…</p><button id="entrar" hidden>Entrar a mi cuarto</button></div>
+<script>
+// ?emular=1 simula un Quest 3 en el PC, solo para probar
+if (new URLSearchParams(location.search).has('emular')) document.write('<script src="lib/iwer.min.js"><\/script><script>window.dev=new IWER.XRDevice(IWER.metaQuest3);dev.installRuntime({forceInstall:true});<\/script>');
+</script>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
 <script type="module" src="cuarto.js"></script>
 </body></html>

@@ -23,24 +23,36 @@ export class Bosque {
     vida.desvio = q => this.desvio(q); vida.estorba = (x, z, margen) => this.estorba(x, z, margen);
   }
   get quedan() { return MAX - this.arboles.length - (this.brote ? 1 : 0); }
-  radio(a) { return TRONCO * a.k; }
-  estorba(x, z, margen = 0) { return this.arboles.some(a => Math.hypot(x - a.x, z - a.z) < this.radio(a) + margen); }
+  radio(a) { return a.r ?? TRONCO * a.k; }
+  // todo lo que estorba en el piso: troncos en pie y, si hay, tocones y leños
+  circulos() { return this.otros ? [...this.arboles, ...this.otros()] : this.arboles; }
+  estorba(x, z, margen = 0) { return this.circulos().some(a => Math.hypot(x - a.x, z - a.z) < this.radio(a) + margen); }
   alNivel(a) { return Math.abs(a.y - this.yo.raiz.y) < .5; }
   // un paso que lo acerca demasiado a un tronco no vale; alejarse siempre vale
-  frena(x, z) { const p = this.yo.raiz; return this.arboles.some(a => { const d = Math.hypot(x - a.x, z - a.z); return d < this.radio(a) + .16 && d < Math.hypot(p.x - a.x, p.z - a.z) && this.alNivel(a); }); }
+  frena(x, z) { const p = this.yo.raiz; return this.circulos().some(a => { const d = Math.hypot(x - a.x, z - a.z); return d < this.radio(a) + .16 && d < Math.hypot(p.x - a.x, p.z - a.z) && this.alNivel(a); }); }
   // si el camino recto pasa por un tronco, devuelve un punto al lado para rodearlo (null: seguir derecho)
   desvio(q) {
     const p = this.yo.raiz, dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz; let a = null, cual = 2;
-    for (const b of this.arboles) { if (!this.alNivel(b) || !l2) continue; const k = Math.min(1, ((b.x - p.x) * dx + (b.z - p.z) * dz) / l2); if (k > .02 && k < cual && Math.hypot(p.x + dx * k - b.x, p.z + dz * k - b.z) < this.radio(b) + .24) { a = b; cual = k; } }
+    for (const b of this.circulos()) { if (!this.alNivel(b) || !l2) continue; const k = Math.min(1, ((b.x - p.x) * dx + (b.z - p.z) * dz) / l2); if (k > .02 && k < cual && Math.hypot(p.x + dx * k - b.x, p.z + dz * k - b.z) < this.radio(b) + .24) { a = b; cual = k; } }
     if (!a) return this.rodeo = null;
+    if (a.grupo) return this.porLaPunta(a.grupo, p, q); // un leño se rodea por una de sus puntas
     const desde = Math.atan2(p.z - a.z, p.x - a.x), falta = Math.atan2(q.z - a.z, q.x - a.x) - desde, corto = Math.atan2(Math.sin(falta), Math.cos(falta)); if (Math.abs(corto) < .5) return this.rodeo = null; // ya está del mismo lado
     if (this.rodeo?.a !== a) this.rodeo = { a, lado: Math.sign(corto) || 1, t: this.t }; // se queda con ese lado mientras pasa
     else if (this.yo.bloqueado > .3 && this.t - this.rodeo.t > 1) { this.rodeo.lado *= -1; this.rodeo.t = this.t; } // por ese lado no hay paso
     const g = desde + this.rodeo.lado * Math.min(1, Math.abs(corto)), r = this.radio(a) + .4; return { x: a.x + Math.cos(g) * r, z: a.z + Math.sin(g) * r };
   }
+  porLaPunta(g, p, q) { // g: centro (x, z), eje (ux, uz), medio largo y radio de un leño
+    const m = g.radio + .3, lado = t => Math.sign((t.z - g.z) * g.ux - (t.x - g.x) * g.uz) || 1, sp = lado(p), sq = lado(q);
+    const punto = (s, l) => ({ x: g.x + g.ux * s * (g.medio + m) - g.uz * l * m, z: g.z + g.uz * s * (g.medio + m) + g.ux * l * m });
+    const largo = s => { const a = punto(s, sp), b = punto(s, sq); return Math.hypot(a.x - p.x, a.z - p.z) + Math.hypot(q.x - b.x, q.z - b.z); };
+    const despejado = w => { for (let i = 1; i <= 12; i++) { const x = p.x + (w.x - p.x) * i / 12 - g.x, z = p.z + (w.z - p.z) * i / 12 - g.z, t = Math.max(-g.medio, Math.min(g.medio, x * g.ux + z * g.uz)); if (Math.hypot(x - g.ux * t, z - g.uz * t) < g.radio + .2) return false; } return true; };
+    if (this.rodeo?.a !== g) this.rodeo = { a: g, lado: largo(1) < largo(-1) ? 1 : -1, t: this.t };
+    else if (this.yo.bloqueado > .3 && this.t - this.rodeo.t > 1) { this.rodeo.lado *= -1; this.rodeo.t = this.t; } // por esa punta no hay paso
+    const lejos = punto(this.rodeo.lado, sq); return despejado(lejos) ? lejos : punto(this.rodeo.lado, sp);
+  }
   // el punto más cercano a (x, z) que queda a d o más de todos los troncos
   despeja(x, z, d = .5) {
-    const bien = (x, z) => this.arboles.every(a => Math.hypot(x - a.x, z - a.z) >= d - 1e-4); if (bien(x, z)) return { x, z };
+    const bien = (x, z) => this.circulos().every(a => Math.hypot(x - a.x, z - a.z) >= d - TRONCO + (a.r ?? TRONCO) - 1e-4); if (bien(x, z)) return { x, z };
     for (let r = .05; r < 4; r += .05) for (let i = 0; i < 24; i++) { const g = i * Math.PI / 12, px = x + Math.cos(g) * r, pz = z + Math.sin(g) * r; if (bien(px, pz)) return { x: px, z: pz }; }
     return { x, z };
   }
@@ -50,7 +62,7 @@ export class Bosque {
   sirve(x, z, y0) {
     const alto = (x, z) => { const s = this.superficie(x, y0 + .25, z, .5); return s && s.n > .9 ? s.y : null; }, y = alto(x, z); if (y === null || Math.abs(y - y0) > .05) return null;
     for (const [a, b] of [[.12, 0], [-.12, 0], [0, .12], [0, -.12]]) { const h = alto(x + a, z + b); if (h === null || Math.abs(h - y) > .05) return null; }
-    const { yo, vida } = this, p = { x, z }; if (this.arboles.some(a => hyp(a, p) < .9) || hyp(yo.raiz, p) < .45 || (vida.can.b && vida.can.m.visible && hyp(vida.can.pos, p) < .35)) return null;
+    const { yo, vida } = this, p = { x, z }; if (this.arboles.some(a => hyp(a, p) < .9) || hyp(yo.raiz, p) < .45 || this.otros?.().some(a => hyp(a, p) < a.r + .3) || (vida.can.b && vida.can.m.visible && hyp(vida.can.pos, p) < .35)) return null;
     for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4; if (this.mundo.castRay(new this.R.Ray({ x, y: y + .5, z }, { x: Math.cos(g), y: 0, z: Math.sin(g) }), .45, true, undefined, G.rayoCuarto)) return null; }
     return y;
   }
@@ -70,7 +82,7 @@ export class Bosque {
     const b = this.brote; this.anillo.visible = false; if (!b) return; const c = b.c; if (c.en === 'nada') { this.brote = null; return; } // se perdió: vuelve al inventario
     if (c.en === 'tuya') { b.tomado = true; b.flota = b.no = false; b.t = 0; this.vida.choca(c, BROTE_EN_MANO); this.mostrarAnillo(c, dt); return; }
     this.vida.choca(c, BROTE_SUELTO); if ((b.t += dt) > this.espera) { this.guardarBrote(); return; }
-    if (b.flota) { c.b.setGravityScale(0, true); c.b.setLinvel(V().copy(b.p).sub(c.b.translation()).multiplyScalar(10).clampLength(0, 12), true); c.b.setAngvel({ x: 0, y: 1.1, z: 0 }, true); return; }
+    if (b.flota) { this.vida.flotar(c, b.p); return; }
     if (b.no) return; const v = c.b.linvel(), rapidez = Math.hypot(v.x, v.y, v.z), s = this.superficie(c.pos.x, c.pos.y + .05, c.pos.z, 60); if (!s || s.n < .9 || rapidez >= 2.5) return;
     const alto = c.pos.y - s.y; if (alto > c.r + .05 && !(rapidez < .2 && b.t > .6 && alto < .45)) return; // la segunda parte: quedó quieto sobre el canasto
     const q = this.lugar(c.pos.x, c.pos.z, s.y);
@@ -83,8 +95,8 @@ export class Bosque {
   }
   // ---- los árboles
   plantar(x, y, z) {
-    if (this.arboles.length >= MAX) return null; const v = Math.floor(Math.random() * 3), m = new THREE.Mesh(this.geo[v] ??= arbol(v), this.mat); m.castShadow = m.receiveShadow = true; m.rotation.y = Math.random() * Math.PI * 2;
-    const a = { x, y, z, yBien: y, m, sombra: new THREE.Mesh(this.geoSombra, this.matSombra), g: 0, k: this.k ?? 1, cuerpo: null, col: null, mira: V(), listo: false, fuera: false }; this.capa.add(m, a.sombra); this.arboles.push(a); this.colocar(a); this.suena('plantar'); this.suena('crecer');
+    if (this.arboles.length >= MAX) return null; const v = Math.floor(Math.random() * 3), m = new THREE.Mesh(this.geo[v] ??= arbol(v), this.mat); m.castShadow = m.receiveShadow = true; m.rotation.order = 'XZY'; m.rotation.y = Math.random() * Math.PI * 2;
+    const a = { x, y, z, v, golpes: 0, yBien: y, m, sombra: new THREE.Mesh(this.geoSombra, this.matSombra), g: 0, k: this.k ?? 1, cuerpo: null, col: null, mira: V(), listo: false, fuera: false }; this.capa.add(m, a.sombra); this.arboles.push(a); this.colocar(a); this.suena('plantar'); this.suena('crecer');
     const { yo, vida } = this; if (yo.estado === 'depie' && !yo.agarres.size && !vida.suya && (!vida.tarea || vida.ocio)) vida.empezar(vida.admirar(a));
     return a;
   }
@@ -123,6 +135,9 @@ export class Bosque {
   mudar(M) {
     const p = V(), giro = Math.atan2(M.elements[8], M.elements[10]); if (this.brote) this.brote.p.applyMatrix4(M); this.rodeo = null;
     for (const a of this.arboles) { p.set(a.x, a.y, a.z).applyMatrix4(M); a.x = p.x; a.z = p.z; a.y = a.yBien = p.y; a.m.rotation.y += giro; this.colocar(a); if (a.cuerpo) this.tronco(a); }
+  }
+  quitar(a) { // deja de existir como árbol en pie: su lugar vuelve al inventario
+    const i = this.arboles.indexOf(a); if (i < 0) return; this.arboles.splice(i, 1); a.fuera = true; this.capa.remove(a.m, a.sombra); if (a.cuerpo) this.mundo.removeRigidBody(a.cuerpo); a.cuerpo = a.col = null; this.rodeo = null;
   }
   vaciar() {
     this.guardarBrote(); this.anillo.visible = false; this.rodeo = null;
