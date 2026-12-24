@@ -31,23 +31,29 @@ export class Mesa {
   }
   sitio(k = 1) { // delante de la persona y al lado de él; si no cabe, lo más cerca que se pueda
     const { yo } = this, { ojos, dir, lejos, piso } = this.persona(), c = yo.cadera, dx = c.x - ojos.x, dz = c.z - ojos.z, d = Math.hypot(dx, dz), mira = Math.atan2(dir.x, dir.z), a = Math.atan2(dx, dz), tomado = yo.estado === 'tomado';
-    const g0 = !tomado && d < lejos * 2.4 && Math.abs(corto(a - mira)) < 1.3 ? a : mira, suyo = yo.suelo(c.x, c.y, c.z), niveles = Math.abs(suyo - piso) < .1 ? [suyo] : [suyo, piso], antes = { x: this.x, z: this.z, giro: this.giro }; let L;
-    for (const { h, aires } of this.lleva?.huellas ?? [{ h: SOLA, aires: [.35, .12, 0] }]) { // primero con todo a su alrededor; si no cabe, más apretado
-      this.h = h; L = []; for (let i = -17; i <= 18; i++) for (const r of [.85, 1, 1.15, 1.3, 1.5, 1.75, 2.1, 2.5]) { const g = g0 + i * Math.PI / 18, q = { x: ojos.x + Math.sin(g) * lejos * r, z: ojos.z + Math.cos(g) * lejos * r, giro: g + Math.PI }; Object.assign(this, q); q.pisa = !tomado && this.falta(c.x, c.z, k) < .3 * k; q.costo = Math.abs(r - 1) * 1.3 + Math.abs(i) * .09 + (q.pisa ? this.lleva ? .15 : 1.3 : 0); L.push(q); } // con todo a su alrededor conviene de frente a la persona, aunque él tenga que hacerse a un lado
+    const g0 = !tomado && d < lejos * 2.4 && Math.abs(corto(a - mira)) < .6 ? a : mira, suyo = yo.suelo(c.x, c.y, c.z), niveles = Math.abs(suyo - piso) < .1 ? [suyo] : [suyo, piso], antes = { x: this.x, z: this.z, giro: this.giro }; let L;
+    for (const frente of [true, false]) for (const { h, aires } of this.lleva?.huellas ?? [{ h: SOLA, aires: [.35, .12, 0] }]) { // primero con todo a su alrededor; si no cabe, más apretado; y solo si adelante no hay lugar, al costado o detrás de la persona
+      this.h = h; L = []; for (let i = -17; i <= 18; i++) for (const r of [.85, 1, 1.15, 1.3, 1.5, 1.75, 2.1, 2.5]) { const g = g0 + i * Math.PI / 18; if ((Math.abs(corto(g - mira)) < 1.2) !== frente) continue; const q = { x: ojos.x + Math.sin(g) * lejos * r, z: ojos.z + Math.cos(g) * lejos * r, giro: g + Math.PI }; Object.assign(this, q); q.pisa = !tomado && this.falta(c.x, c.z, k) < .3 * k; q.costo = Math.abs(r - 1) * 1.3 + Math.abs(i) * .09 + (q.pisa ? this.lleva ? .15 : 1.3 : 0); L.push(q); } // con todo a su alrededor conviene de frente a la persona, aunque él tenga que hacerse a un lado
       Object.assign(this, antes); L.sort((p, q) => p.costo - q.costo);
-      for (const aire of aires) for (const y of niveles) { const q = L.find(q => this.cabe(q, y, k, aire * k, ojos, y === piso || Math.abs(y - piso) < .1 ? 0 : .7 * k) && this.conTodo(q, y, k)); if (q) return { ...q, y, aire, pisa: q.pisa || (!tomado && (y !== suyo || this.tapado(q, c, y))) }; } // sobre un mueble real solo si es grande: él también necesita lugar
+      for (const aire of aires) for (const y of niveles) { const q = L.find(q => this.cabe(q, y, k, aire * k, ojos, y === piso || Math.abs(y - piso) < .1 ? 0 : .7 * k) && this.conTodo(q, y, k)); if (q) return { ...q, y, aire, detras: !frente, pisa: q.pisa || (!tomado && (y !== suyo || this.tapado(q, c, y))) }; } // sobre un mueble real solo si es grande: él también necesita lugar
     }
     return null; // no cabe en ninguna parte
   }
   conTodo(q, y, k) { // ¿ahí caben también la mochila y la caja?
     if (!this.lleva) return true; const { x, z, giro } = this, y0 = this.y; Object.assign(this, { x: q.x, z: q.z, giro: q.giro, y }); const si = !!this.lleva.lugares(k); Object.assign(this, { x, z, giro, y: y0 }); return si;
   }
+  // ---- cuando la persona la lleva con la mano (mover.js)
+  puede(q) { // ¿puede quedar en q { x, y, z, giro }? Sin tocar paredes, muebles ni lo que ella dejó aparte
+    if (!this.cabe(q, q.y, 1, 0, null, Math.abs(q.y - this.persona().piso) < .1 ? 0 : .06)) return false; if (!this.lleva) return true; const S = this.lleva.sueltas().map(g => [g, this.lleva.mundo(g)]), antes = { x: this.x, z: this.z, giro: this.giro }; Object.assign(this, { x: q.x, z: q.z, giro: q.giro });
+    const si = S.every(([g, p]) => Math.abs(p.y - q.y) > .4 || !this.pisa(g, p)); Object.assign(this, antes); return si;
+  }
+  pisa(g, p, h = { ...this.h, b0: -HZ }) { const c = Math.cos(p.giro), s = Math.sin(p.giro); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const x = a * g.hx, z = b * g.hz + g.dz; if (this.falta(p.x + x * c + z * s, p.z + z * c - x * s, 1, h) < .01) return true; } return false; } // ¿la caja o la mochila g, puesta en p, se mete en la mesa?
   tapado(q, c, y) { const v = V(c.x - q.x, 0, c.z - q.z), l = v.length(); return l > .1 && !!this.mundo.castRay(new this.R.Ray({ x: q.x, y: y + .6, z: q.z }, v.divideScalar(l)), l, true, undefined, G.rayoCuarto); } // ¿hay una pared o un mueble entre la mesa y él?
   holgado(x, z, k = 1) { return this.dentro(x, z) && !this.mundo.intersectionWithShape({ x, y: this.y + .75, z }, { x: 0, y: 0, z: 0, w: 1 }, new this.R.Cylinder(.6, .3 * k), undefined, G.rayoCuarto, undefined, this.cuerpo ?? undefined); } // ¿puede pararse ahí él, sin una pared ni un mueble encima?
   oculto(x, z) { const { ojos } = this.persona(), v = V(x, this.y + .6, z).sub(ojos), l = v.length(); return !!this.mundo.castRay(new this.R.Ray(ojos, v.divideScalar(l)), l, true, undefined, G.rayoCuarto, undefined, this.cuerpo ?? undefined); } // detrás de una pared o de un mueble
   // ---- aparece y se va
   poner(k = 1) { // k: cuánto más grande va a quedar él, si está por cambiar de tamaño. false: no cabe en ninguna parte y todo queda como estaba
-    const h = this.h, q = this.sitio(k); if (!q) { this.h = h; return false; } this.soltar(); this.x = q.x; this.z = q.z; this.y = this.yBien = q.y; this.giro = corto(q.giro); this.aire = q.aire; this.hay = true; this.g = 0; this.veto = null; this.lleva?.acomodar(k); this.armar(); this.colocar(); if (q.pisa) this.apartar(k); return true;
+    const h = this.h, q = this.sitio(k); if (!q) { this.h = h; return false; } this.soltar(); this.x = q.x; this.z = q.z; this.y = this.yBien = q.y; this.giro = corto(q.giro); this.aire = q.aire; this.detras = q.detras; this.movida = false; this.edad = 0; this.mal = 0; this.hay = true; this.g = 0; this.veto = null; this.lleva?.acomodar(k); this.armar(); this.colocar(); if (q.pisa) this.apartar(k); return true;
   }
   quitar() { this.hay = false; this.lleva?.quitar(); this.soltar(); this.h = SOLA; } // se achica y desaparece; deja de chocar al tiro
   soltar() { if (this.cuerpo) this.mundo.removeRigidBody(this.cuerpo); this.cuerpo = null; }
@@ -81,7 +87,7 @@ export class Mesa {
   cuadro(dt) {
     this.t += dt; const { m, yo } = this; if (!this.hay) { if (m.visible && (this.g = Math.max(0, this.g - dt * 4)) === 0) m.visible = false; if (m.visible) m.scale.setScalar(Math.max(.01, this.g)); return; }
     if (this.g < 1) { this.g = Math.min(1, this.g + dt * 2); const u = this.g; m.visible = true; m.scale.setScalar(Math.max(.01, 1 - (1 - u) ** 3 + Math.sin(Math.PI * u) * .1)); }
-    if ((this.revisa -= dt) <= 0) { this.revisa = .5; const h = this.piso(this.x, this.y + .3, this.z); if (h !== null) this.yBien = h; } if (Math.abs(this.yBien - this.y) > .001) this.mueve(() => { this.y += (this.yBien - this.y) * Math.min(1, dt * 6); }); // el visor va corrigiendo la altura del piso
+    this.edad += dt; if ((this.revisa -= dt) <= 0) { this.revisa = .5; if (!this.movida && !this.llevada && this.g === 1 && this.edad < 12) { this.mal = this.cabe(this, this.yBien, 1, 0) ? 0 : this.mal + 1; if (this.mal === 3) { this.acomodar(); this.g = 1; } } /* el visor reconoció una pared o un mueble después de ponerla: busca otro lugar */ const h = this.piso(this.x, this.y + .3, this.z); if (h !== null) this.yBien = h; } if (!this.llevada && Math.abs(this.yBien - this.y) > .001) this.mueve(() => { this.y += (this.yBien - this.y) * Math.min(1, dt * 6); }); // el visor va corrigiendo la altura del piso
     if (this.suelo && this.falta(yo.raiz.x, yo.raiz.z) < .36) yo.molesta = yo.t + .15; // con la mesa al alcance del brazo, sus manos chocan de verdad y no la atraviesan
     if (yo.estado === 'suelto' && yo.cadera.y > this.y + .3) { // quedó colgando del borde, con la cadera afuera, o encima de la mochila o la caja: así no se puede parar. Se resbala hasta el piso
       const p = yo.cadera, [a, b] = this.local(p.x, p.z), v = yo.p.cadera.b.linvel(), d = this.falta(p.x, p.z, 1, SOLA), g = d > 0 && this.lleva && Object.values(this.lleva.guarda).find(g => Math.abs(a - g.a) < g.hx + .15 && Math.abs(b - g.b) < g.hz + .15), borde = !!g || d < .2 && (d > 0 || Math.min(HX - Math.abs(a), HZ - Math.abs(b)) < .04); this.colgado = borde && Math.hypot(v.x, v.y, v.z) < .5 ? this.colgado + dt : Math.max(0, this.colgado - dt * 2);
@@ -92,8 +98,8 @@ export class Mesa {
   }
   cerca(a, b) { const h = this.h; return this.punto(Math.max(h.a0, Math.min(h.a1, a)), Math.max(h.b0, Math.min(h.b1, b))); } // el punto del borde más cercano
   afuera(a, b) { const h = this.h, L = [[h.a1 - a, h.a1 + .2, b], [a - h.a0, h.a0 - .2, b], [h.b1 - b, a, h.b1 + .2], [b - h.b0, a, h.b0 - .2]].sort((p, q) => p[0] - q[0])[0]; return this.punto(L[1], L[2]); } // desde un lugar de la mesa, el más cercano afuera
-  reescala(f) { if (!this.hay) return; this.x *= f; this.y *= f; this.z *= f; this.yBien *= f; this.colocar(); } // sigue en su lugar real y crece con él
+  reescala(f) { if (!this.hay) return; this.lleva?.reescala?.(f); this.x *= f; this.y *= f; this.z *= f; this.yBien *= f; this.colocar(); } // sigue en su lugar real y crece con él
   mueve(f) { const L = this.lleva?.tomar(); f(); this.colocar(); this.lleva?.poner(L); } // lo que tiene encima, en la mochila o en la caja se va con ella
-  acomodar() { if (!this.hay || this.cabe(this, this.y, 1, 0)) return true; let si; this.mueve(() => { si = this.poner(); this.g = 1; }); return si; } // creció y ya no cabe ahí: busca otro lugar. false: no hay
+  acomodar() { if (!this.hay || this.cabe(this, this.y, 1, 0) && (!this.lleva || this.lleva.sueltas().every(g => this.lleva.hueco(g, [g.a, g.b], 1, g.y)))) return true; let si; this.mueve(() => { si = this.poner(); this.g = 1; }); return si; } // creció y ya no cabe ahí: busca otro lugar. false: no hay
   mudar(M) { if (!this.hay) return; const p = V(this.x, this.y, this.z).applyMatrix4(M); this.x = p.x; this.z = p.z; this.y = this.yBien = p.y; this.giro = corto(this.giro + Math.atan2(M.elements[8], M.elements[10])); this.colocar(); } // el visor recentró la pieza
 }

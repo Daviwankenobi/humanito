@@ -2,23 +2,24 @@
 const TAM = [.44, .6], SIEMPRE = [.12, 1.7]; // cuánto puede medir él, en metros: mientras se juega y el resto del tiempo
 
 export class Consulta {
-  constructor({ vida, cometa, bosque, lena, mesa, utiles, menu, tamano, solo, suena, avisar }) { // tamano: { actual, poner(n) }; solo(): despide al segundo humanito, si está
-    Object.assign(this, { vida, cometa, bosque, lena, mesa, utiles, menu, tamano, solo, suena, avisar, jugando: false, tamAntes: null, tam: 0, cabia: 0 });
+  constructor({ vida, cometa, bosque, lena, mesa, utiles, mover, menu, tamano, solo, suena, avisar }) { // tamano: { actual, poner(n) }; solo(): despide al segundo humanito, si está
+    Object.assign(this, { vida, cometa, bosque, lena, mesa, utiles, mover, menu, tamano, solo, suena, avisar, jugando: false, tamAntes: null, tam: 0, cabia: 0, quiere: 0 });
   }
   get limites() { return this.jugando ? TAM : SIEMPRE; }
-  comenzar() { // se va todo menos él: comida, pelota, árboles, leños, hacha y Modo Cometa
+  comenzar(otra = false) { // se va todo menos él: comida, pelota, árboles, leños, hacha y Modo Cometa
     if (this.jugando) return; const { vida, cometa, bosque, lena, mesa, tamano } = this, tam = Math.min(TAM[1], Math.max(TAM[0], tamano.actual));
-    if (!mesa.poner(tam / tamano.ahora)) { this.menu.cerrar(); this.suena('no'); this.avisar('espacio'); return; } // no cabe: avisa y no cambia nada
-    this.avisar(null); this.jugando = true; this.cabia = tam; this.tamAntes = tamano.actual;
+    if (!mesa.poner(tam / tamano.ahora)) { if (!otra) { this.quiere = .2; return; } this.quiere = 0; this.menu.cerrar(); this.suena('no'); this.avisar('espacio'); return; } // no cabe: prueba de nuevo un instante después, por si el cuarto se estaba armando; si tampoco, avisa y no cambia nada
+    this.quiere = 0; this.avisar(mesa.detras ? 'detras' : null); this.jugando = true; this.cabia = tam; this.tamAntes = tamano.actual;
     vida.cancelar(); this.solo(); cometa.espera = false; if (cometa.activo) cometa.apagar(); lena.vaciar(); bosque.vaciar(); vida.vaciar(true);
     tamano.poner(tam); this.utiles.sacar(); this.menu.jugar(true); this.suena('comenzar');
   }
+  moverMesa() { if (!this.jugando) return; this.menu.cerrar(); this.mover.empezar(); }
   salir() { // vuelve el Humanito de siempre: su canasto, su pelota y el tamaño que tenía. Los árboles vuelven al inventario
-    this.avisar(null); if (!this.jugando) return; this.jugando = false; this.mesa.quitar(); this.vida.vaciar(false); this.tamano.poner(this.tamAntes); this.tamAntes = null; this.menu.jugar(false); this.suena('terminar');
+    this.avisar(null); this.quiere = 0; if (!this.jugando) return; this.jugando = false; this.mover.terminar(); this.mesa.quitar(); this.vida.vaciar(false); this.tamano.poner(this.tamAntes); this.tamAntes = null; this.menu.jugar(false); this.suena('terminar');
   }
   cuadro(dt) {
-    const { mesa, tamano } = this; mesa.cuadro(dt); this.utiles.cuadro(dt); if (this.jugando && tamano.actual === tamano.ahora && this.tam !== tamano.ahora) { this.tam = tamano.ahora; if (mesa.acomodar()) this.cabia = this.tam; else { this.suena('no'); this.avisar('grande'); if (this.cabia) tamano.poner(this.cabia); } } // terminó de cambiar de tamaño. Si así de grande no cabe, avisa y vuelve al que cabía
+    const { mesa, tamano } = this; if (this.quiere > 0 && (this.quiere -= dt) <= 0) this.comenzar(true); mesa.cuadro(dt); this.mover.cuadro(dt); this.utiles.cuadro(dt); if (this.jugando && tamano.actual === tamano.ahora && this.tam !== tamano.ahora) { this.tam = tamano.ahora; if (mesa.acomodar()) this.cabia = this.tam; else { this.suena('no'); this.avisar('grande'); if (this.cabia) tamano.poner(this.cabia); } } // terminó de cambiar de tamaño. Si así de grande no cabe, avisa y vuelve al que cabía
   }
-  reescala(f) { this.mesa.reescala(f); this.utiles.trasCrecer(); } // lo que está en la mesa sigue en su lugar de la mesa
-  mudar(M) { this.mesa.mudar(M); this.utiles.mudar(M); }
+  reescala(f) { this.mover.terminar(); this.mesa.reescala(f); this.utiles.trasCrecer(); } // lo que está en la mesa sigue en su lugar de la mesa
+  mudar(M) { this.mover.terminar(); this.mesa.mudar(M); this.utiles.mudar(M); }
 }

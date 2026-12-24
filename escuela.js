@@ -34,7 +34,7 @@ export function mesa(paleta = PALETAS.madera) {
 
 // ---- lo que se ordena, la mochila y el letrero. Cada cosa nace con su base en y = 0 y centrada; en userData.medio va la mitad de su ancho, alto y fondo (para tomarla y para que choque)
 const placa = (...p) => plancha(...p, [2, 4]); // las piezas chicas llevan menos triángulos
-const AZUL = '#35618a', HONDO = '#264a6b', MOSTAZA = '#e9a13b', CREMA = '#f6ecd8', CORAL = '#dd5a45', VERDE = '#5b9a6b', TINTA = '#2b2f3a', HOJA = '#fbf6ea';
+export const AZUL = '#35618a', HONDO = '#264a6b', MOSTAZA = '#e9a13b', CREMA = '#f6ecd8', CORAL = '#dd5a45', VERDE = '#5b9a6b', TINTA = '#2b2f3a', HOJA = '#fbf6ea';
 const liso = (g, c) => { const k0 = C(c); return pinta(g.index ? g.toNonIndexed() : g, k => k.copy(k0)); };
 const corazon = (x, a, b, s, c) => { x.save(); x.translate(a, b); x.scale(s, s); x.fillStyle = c; x.beginPath(); x.moveTo(0, .95); x.bezierCurveTo(-1.9, -.25, -1.05, -1.55, 0, -.65); x.bezierCurveTo(1.05, -1.55, 1.9, -.25, 0, .95); x.fill(); x.restore(); };
 // un solo dibujo compartido para tapas, cubos y etiquetas: 4 × 4 casillas; la primera es blanca, para lo que es de un solo color
@@ -59,7 +59,7 @@ function dibujos() {
   pintar(); document.fonts?.load('700 60px Baloo').finally(pintar); return t; // la letra puede llegar después
 }
 // todo lo de la escuela usa el mismo material: menos trabajo para el visor
-const papel = () => materiales.papel ??= new THREE.MeshStandardMaterial({ map: lamina ??= dibujos(), vertexColors: true, roughness: .6 });
+export const papel = () => materiales.papel ??= new THREE.MeshStandardMaterial({ map: lamina ??= dibujos(), vertexColors: true, roughness: .6 });
 // deja cada triángulo en su casilla: elige(normal) dice en cuál va, o nada si es de un solo color; el dibujo se estira de punta a punta de la pieza
 function calca(g, elige) {
   const p = g.attributes.position, uv = new Float32Array(p.count * 2), a = V3(), b = V3(), c = V3(), n = V3(); g.computeBoundingBox(); const { min, max } = g.boundingBox, f = (v, e) => (v[e] - min[e]) / (max[e] - min[e] || 1);
@@ -100,37 +100,6 @@ export function lapiz(color) {
   const r = .0135, L = [], tubo = (a, b, l, x, c, n = 6) => L.push(sinDibujo(liso(new THREE.CylinderGeometry(b, a, l, n).toNonIndexed().rotateZ(-Math.PI / 2).translate(x + l / 2, 0, 0), c)));
   tubo(r, r, .13, 0, color); tubo(r, r * .42, .03, .13, '#ecc98f'); tubo(r * .42, .0008, .012, .16, color); tubo(r * 1.02, r * 1.02, .014, -.014, '#b9c0c8', 12); tubo(r * .8, r * .98, .018, -.032, '#e58f86', 12); for (const g of L) g.computeVertexNormals(); const o = armar(L); o.castShadow = false; o.userData.sinSombra = true; return o;
 }
-export function autito() {
-  const L = [], rueda = r => new THREE.CylinderGeometry(r, r, .024, 18).rotateX(Math.PI / 2);
-  L.push(sinDibujo(liso(mover(placa(.205, .1, .04, .046, .014, .068), 0, 0, 0), CORAL)));
-  const angosta = (g, y0, y1) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = (p.getY(i) - y0) / (y1 - y0); p.setX(i, p.getX(i) * (1.14 - .3 * k) - .014); p.setZ(i, p.getZ(i) * (1.04 - .12 * k)); } g.computeVertexNormals(); return toCreasedNormals(g, .7); }; // la cabina se angosta hacia el techo
-  L.push(sinDibujo(liso(angosta(placa(.108, .08, .024, .046, .008, .106), .06, .106), '#a9d6e6')), sinDibujo(liso(mover(placa(.1, .078, .026, .018, .007, .117), -.014, 0, 0), CORAL)));
-  for (const x of [-.062, .062]) for (const s of [-1, 1]) L.push(sinDibujo(liso(rueda(.028).translate(x, .028, s * .047), TINTA)), sinDibujo(liso(rueda(.014).translate(x, .028, s * .051), MOSTAZA)));
-  for (const s of [-1, 1]) L.push(bolita(.0105, .1, .048, s * .029, '#fff3cf', [.6, 1, 1], 10, 8)); return armar(L);
-}
-export function osito() { // sentado, mirando hacia +z
-  const miel = '#b77a3e', claro = '#ecd0a0', L = [bolita(.062, 0, .064, 0, miel, [1, 1.05, .9]), bolita(.043, 0, .062, .026, claro, [1, 1.05, .8]), bolita(.056, 0, .158, .004, miel, [1.06, .96, .95], 18, 12), bolita(.025, 0, .146, .05, claro, [1.15, .85, .8]), bolita(.009, 0, .155, .069, TINTA, [1.3, .9, .7], 10, 8)];
-  for (const s of [-1, 1]) L.push(bolita(.021, s * .044, .203, 0, miel, [1, 1, .6]), bolita(.013, s * .044, .203, .009, claro, [1, 1, .5], 12, 8), bolita(.0072, s * .021, .171, .05, TINTA, [1, 1.15, .7], 10, 8), bolita(.025, s * .066, .088, .014, miel, [.85, 1.5, .9]), bolita(.029, s * .043, .026, .055, miel, [.95, .9, 1.45]), bolita(.018, s * .044, .028, .092, claro, [1, 1, .45], 12, 8));
-  const nudo = [bolita(.02, -.021, .108, .055, AZUL, [1, .72, .5], 10, 8), bolita(.02, .021, .108, .055, AZUL, [1, .72, .5], 10, 8), bolita(.009, 0, .108, .062, HONDO, [1, 1, .8], 10, 8)]; return armar([...L, ...nudo]);
-}
-export function cubo(vuelta = 0) { const caras = ['a', 'b', 'estrella'], g = placa(.082, .082, .012, .082, .007, .082); return armar([calca(liso(g, '#ffffff'), n => { const e = Math.abs(n.y) > .9 ? 0 : Math.abs(n.x) > .9 ? 1 : Math.abs(n.z) > .9 ? 2 : -1; return e < 0 ? null : caras[(e + vuelta) % 3]; }).setAttribute('color', orilla(g))]); }
-const orilla = g => { const c = g.attributes.color, u = g.attributes.uv, k = C('#f0d9ae'); if (u) for (let i = 0; i < c.count; i++) if (u.getX(i) < .25 && u.getY(i) > .75) k.toArray(c.array, i * 3); return c; };
-
-// ---- la tablet: funda azul de goma y un juego en la pantalla. La pantalla va aparte para poder cambiarle el dibujo después
-export const TABLET = { ancho: .3, fondo: .205, grueso: .024 };
-export function tablet() {
-  const { ancho, fondo, grueso } = TABLET, L = [sinDibujo(liso(placa(ancho, fondo, .03, grueso, .008, grueso), AZUL)), sinDibujo(liso(placa(ancho - .03, fondo - .03, .014, .007, .002, grueso + .005), TINTA)), bolita(.0045, -ancho / 2 + .0215, grueso + .005, 0, '#6d7788', [1, .3, 1], 10, 6)];
-  for (const a of [-1, 1]) for (const b of [-1, 1]) L.push(sinDibujo(liso(placa(.05, .05, .02, grueso + .004, .007, grueso + .004).translate(a * (ancho / 2 - .021), 0, b * (fondo / 2 - .021)), MOSTAZA))); // esquinas que amortiguan
-  const o = armar(L), W = 512, H = 336, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  const pintar = () => { const s = x.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#59c3ee'); s.addColorStop(1, '#d3f2f5'); x.fillStyle = s; x.fillRect(0, 0, W, H); x.fillStyle = '#fff'; for (const [a, b, r] of [[90, 74, 24], [118, 66, 30], [148, 76, 22], [372, 108, 18], [394, 100, 25], [420, 110, 17]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); }
-    x.fillStyle = '#8fd07a'; x.beginPath(); x.ellipse(120, 300, 190, 92, 0, 0, 7); x.ellipse(430, 310, 170, 80, 0, 0, 7); x.fill(); x.fillStyle = '#57a84f'; x.fillRect(0, 268, W, 68); x.fillStyle = '#3f8a3f'; x.fillRect(0, 268, W, 10); x.fillStyle = '#c98645'; for (const [a, b, l] of [[250, 190, 110], [392, 206, 84]]) { x.beginPath(); x.roundRect(a, b, l, 24, 9); x.fill(); }
-    for (const [a, b] of [[282, 158], [326, 158], [434, 174]]) { x.fillStyle = '#e59a1c'; x.beginPath(); x.arc(a, b, 16, 0, 7); x.fill(); x.fillStyle = '#ffd75e'; x.beginPath(); x.arc(a, b, 11, 0, 7); x.fill(); } // monedas
-    x.fillStyle = '#ef6a4f'; x.beginPath(); x.roundRect(146, 204, 60, 64, 22); x.fill(); x.fillStyle = '#fff'; for (const a of [168, 190]) { x.beginPath(); x.arc(a, 228, 9, 0, 7); x.fill(); } x.fillStyle = TINTA; for (const a of [171, 193]) { x.beginPath(); x.arc(a, 229, 4.5, 0, 7); x.fill(); } // el personaje
-    x.fillStyle = 'rgba(20,40,60,.55)'; x.beginPath(); x.roundRect(W - 150, 14, 134, 44, 22); x.fill(); x.fillStyle = '#ffd75e'; x.beginPath(); x.arc(W - 124, 36, 13, 0, 7); x.fill(); x.font = '700 32px Baloo, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText('250', W - 100, 39); t.needsUpdate = true; };
-  pintar(); document.fonts?.load('700 32px Baloo').finally(pintar);
-  const p = new THREE.Mesh(new THREE.PlaneGeometry(ancho - .052, fondo - .046).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); p.position.y = grueso + .0056; o.add(p); p.userData.sinSombra = true; o.userData.pantalla = p; return o;
-}
-
 // ---- la mochila, abierta por arriba y mirando hacia +z
 export const MOCHILA = { ancho: .38, alto: .43, fondo: .23 };
 // cuerpo por anillos: cada uno { y, a, f, r, z } es un rectángulo redondo a esa altura; lados(ángulo) da su contorno
@@ -152,13 +121,6 @@ export function mochila() {
   for (const s of [-1, 1]) L.push(tira(new THREE.CatmullRomCurve3([V3(s * A * .5, .335, -F * .8), V3(s * A * .58, .385, -F - .03), V3(s * A * .74, .3, -F - .095), V3(s * A * .84, .13, -F - .075), V3(s * A * .78, .04, -F * .9)]), .056, .016, MOSTAZA, 22)); // tirantes, por atrás
   const asa = new THREE.TorusGeometry(.045, .01, 8, 18, Math.PI).translate(0, .352, -F * .84); L.push(sinDibujo(liso(asa, HONDO))); const o = armar(L, materiales.tela ??= new THREE.MeshStandardMaterial({ map: papel().map, vertexColors: true, roughness: .85, side: THREE.DoubleSide })); return o;
 }
-export function caja() { // la caja de los juguetes: madera con asas y una franja azul
-  const a = .42, f = .3, h = .2, g = .02, L = [], M = ['#d9a05f', '#cf9352', '#deaa6c']; L.push(sinDibujo(liso(placa(a, f, .02, g, .004, g), M[1])));
-  for (const s of [-1, 1]) { L.push(sinDibujo(liso(placa(a, h, .014, g, .005, 0).rotateX(Math.PI / 2).translate(0, h / 2, s * (f / 2 - g / 2) + g / 2), M[0])), sinDibujo(liso(placa(f - g * 2, h, .01, g, .005, 0).rotateX(Math.PI / 2).rotateY(Math.PI / 2).translate(s * (a / 2 - g / 2) + g / 2, h / 2, 0), M[2]))); }
-  L.push(sinDibujo(liso(placa(a + .006, .05, .01, .006, .002, 0).rotateX(Math.PI / 2).translate(0, h * .5, f / 2 + .004), AZUL))); for (const s of [-1, 1]) L.push(sinDibujo(liso(new THREE.TorusGeometry(.034, .008, 8, 18, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2).translate(s * (a / 2 + .006), h * .72, 0), MOSTAZA)));
-  L.push(calca(liso(new THREE.CircleGeometry(.036, 28).translate(0, h * .5, f / 2 + .0055), '#ffffff'), () => 'juguetes')); return armar(L);
-}
-
 // ---- el letrero, de pie detrás de la mesa y echado hacia atrás para leerlo desde arriba
 export const LETRERO = { ancho: 1.24, alto: .56, abajo: .6, inclina: .2, atras: .36 }, FRASE = [['No puedes jugar con la ', '*tablet'], ['hasta no ordenar tu ', '*mochila'], ['para el colegio y la ', '*mesa', '.']];
 export function letrero(frase = FRASE) {
@@ -173,10 +135,3 @@ export function letrero(frase = FRASE) {
   const pies = []; for (const s of [-1, 1]) { const x0 = s * (ancho / 2 - .2); pies.push(sinDibujo(liso(new THREE.CylinderGeometry(.024, .028, abajo + alto * .7, 14).translate(x0, (abajo + alto * .7) / 2, -.052), '#b87a40')), sinDibujo(liso(placa(.075, .28, .03, .028, .008, .028).translate(x0, 0, -.052), '#cf9352'))); }
   const p = new THREE.Mesh(mergeGeometries(pies.map(q => q.index ? q.toNonIndexed() : q)), papel()); p.castShadow = p.receiveShadow = true; o.add(p); o.userData.cara = cara; return o;
 }
-// lo que queda desordenado sobre la mesa: a y b son su lugar en el tablero (ver mesa.punto), giro en radianes y sobre qué otra cosa está
-export const DESORDEN = [
-  { id: 'tablet', tipo: 'tablet', hacer: tablet, a: .02, b: .13, giro: .12 },
-  { id: 'mate', tipo: 'escuela', hacer: () => libro('mate', AZUL, .042), a: -.42, b: -.12, giro: .35 }, { id: 'lenguaje', tipo: 'escuela', hacer: () => libro('lenguaje', CORAL, .034), a: -.38, b: -.1, giro: -.22, sobre: 'mate' }, { id: 'ciencias', tipo: 'escuela', hacer: () => libro('ciencias', VERDE, .038), a: .47, b: .1, giro: -.5 },
-  { id: 'cuaderno', tipo: 'escuela', hacer: cuaderno, a: -.43, b: .17, giro: -.4 }, ...[[AZUL, -.2, .02, .9], [CORAL, .27, .24, -.25], [VERDE, .27, -.02, 2.3], [MOSTAZA, -.12, -.2, -.3]].map(([c, a, b, giro], i) => ({ id: 'lapiz' + (i + 1), tipo: 'escuela', hacer: () => lapiz(c), a, b, giro })),
-  { id: 'autito', tipo: 'juguete', hacer: autito, a: .1, b: -.2, giro: .5 }, { id: 'osito', tipo: 'juguete', hacer: osito, a: .34, b: -.19, giro: -.25 }, { id: 'cubo1', tipo: 'juguete', hacer: () => cubo(0), a: .54, b: -.15, giro: .3 }, { id: 'cubo2', tipo: 'juguete', hacer: () => cubo(1), a: -.18, b: .24, giro: -.55 },
-];
