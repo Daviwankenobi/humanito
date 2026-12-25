@@ -133,5 +133,5 @@ export function letrero(frase = FRASE) {
   pintar(); document.fonts?.load('700 72px Baloo').finally(pintar); const h = new THREE.Mesh(new THREE.PlaneGeometry(ancho - .06, alto - .06), new THREE.MeshStandardMaterial({ map: tx, transparent: true, roughness: .8 })); h.position.z = .0215; h.receiveShadow = true; cara.add(h);
   cara.position.set(0, abajo + alto / 2, 0); cara.rotation.x = -inclina; o.add(cara);
   const pies = []; for (const s of [-1, 1]) { const x0 = s * (ancho / 2 - .2); pies.push(sinDibujo(liso(new THREE.CylinderGeometry(.024, .028, abajo + alto * .7, 14).translate(x0, (abajo + alto * .7) / 2, -.052), '#b87a40')), sinDibujo(liso(placa(.075, .28, .03, .028, .008, .028).translate(x0, 0, -.052), '#cf9352'))); }
-  const p = new THREE.Mesh(mergeGeometries(pies.map(q => q.index ? q.toNonIndexed() : q)), papel()); p.castShadow = p.receiveShadow = true; o.add(p); o.userData.cara = cara; return o;
+  const p = new THREE.Mesh(mergeGeometries(pies.map(q => q.index ? q.toNonIndexed() : q)), papel()); p.castShadow = p.receiveShadow = true; o.add(p); o.userData.cara = cara; o.userData.escribir = f => { frase = f ?? FRASE; pintar(); }; return o;
 }

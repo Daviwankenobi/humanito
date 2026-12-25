@@ -41,6 +41,7 @@ export class Rabia {
   estalla() { this.cometa.enrojecer(); this.suena('furia'); this.sale = 0; }
   // ---- la tomó: vuelve a la normalidad
   calmar() { if (!this.activa) return; this.fase = 'calma'; this.cara = 'feliz'; this.feliz = 1; this.yo.enojo = 0; if (this.cometa.rojo) this.cometa.apagar(true); this.suena('feliz'); this.vida.decir('corazon', 2.4); this.vida.animo = Math.min(1, this.vida.animo + .1); }
+  alegrar() { this.cara = 'feliz'; this.feliz = 1; this.suena('feliz'); this.vida.decir('corazon', 2.4); this.vida.animo = Math.min(1, this.vida.animo + .2); } // se la entregaron
   sereno() { if (this.cara === 'feliz') { this.cara = null; this.feliz = 0; } }
   apagar() { this.fase = 'calma'; this.cara = null; this.feliz = 0; this.humo.length = 0; this.yo.enojo = 0; if (this.cometa.rojo) this.cometa.apagar(true); } // terminó el juego
   // ---- cada cuadro
@@ -48,7 +49,6 @@ export class Rabia {
     const { yo, vida, cometa, caras } = this; this.t += dt; const pre = this.listo > 0; if (pre) this.listo--; const c = this.cara;
     for (const n in caras) { const o = caras[n]; o.visible = n === c || pre; o.scale.setScalar(n === c ? 1 : .001); } if (this.ojos) this.ojos.visible = !c; cometa.U.uCara.value = c ? 1 : 0; const ar = this.activa ? 1 : 0; cometa.U.uArde.value += (ar - cometa.U.uArde.value) * Math.min(1, dt * 4);
     if (this.activa) { yo.saludo = Math.min(yo.saludo || .0001, .0001); if (yo.estado === 'depie' && !vida.suya) yo.cierra.I = yo.cierra.D = 1; }
-    if (this.fase === 'furia' && yo.estado === 'depie' && !yo.asiento && this.mesa.hay && this.mesa.falta(yo.raiz.x, yo.raiz.z) === 0) { if ((this.metido = (this.metido ?? 0) + dt) > .8) { this.metido = 0; this.mesa.apartar(); } } else this.metido = 0; // le pusieron la mesa encima y quedó trabado: aparece al lado
     // el humo le sale de la cabeza, a los dos lados
     const L = this.humo, r = { rabieta: 7.5, parado: 4, cambia: 5, furia: 2.2 }[this.fase]; if (r && (this.sale -= dt) <= 0 && L.length < N) { this.sale = 1 / r; this.lado *= -1; const p = this.cabeza.localToWorld(V(this.lado * (.07 + .05 * Math.random()), .36 + .06 * Math.random(), .02)).divideScalar(S); L.push({ p, v: V(this.lado * .07 + (Math.random() - .5) * .08, .34 + Math.random() * .12, (Math.random() - .5) * .1), t: 0, g: Math.random() * 6.28, r: .085 + Math.random() * .04 }); }
     let i = 0; for (const b of L) { b.t += dt; b.p.addScaledVector(b.v, dt); const u = b.t / VIVE; if (u >= 1) continue; this.aP.setXYZW(i, b.p.x, b.p.y, b.p.z, .028 + (b.r - .028) * (1 - (1 - u) ** 2)); this.aQ.setXY(i, Math.min(1, u * 9) * (1 - u ** 3), b.g + b.t * .35); L[i++] = b; } L.length = i; if (pre && !i) this.aQ.setXY(0, 0, 0);

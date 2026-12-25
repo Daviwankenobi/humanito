@@ -34,7 +34,7 @@ export class Utiles {
   bordes() { const h = { ...this.mesa.h, a0: -HX, a1: HX }; for (const n in this.guarda) { const g = this.guarda[n]; if (g.suelta || g.b >= HZ) continue; if (g.a > 0) h.a1 = LADO[n]; else h.a0 = -LADO[n]; } this.mesa.h = h; } // él rodea también lo que quedó a los lados
   // las que la persona dejó en otra parte: dónde están en el cuarto, para que él las rodee y para que no se muevan con la mesa
   sueltas() { return Object.values(this.guarda).filter(g => g.suelta); }
-  circulos() { const { mesa } = this; return mesa.hay ? this.sueltas().filter(g => !g.llevada).map(g => { const p = this.mundo(g); return (g.circulo = Object.assign(g.circulo ?? {}, { x: p.x, y: p.y, z: p.z, r: Math.hypot(g.hx, g.hz) * .85 })); }) : []; }
+  circulos() { const { mesa } = this; return mesa.hay ? this.sueltas().filter(g => !g.llevada && !g.arrima).map(g => { const p = this.mundo(g); return (g.circulo = Object.assign(g.circulo ?? {}, { x: p.x, y: p.y, z: p.z, r: Math.hypot(g.hx, g.hz) * .85 })); }) : []; }
   mundo(g) { const p = this.mesa.punto(g.a, g.b).setY(this.mesa.y + g.y); return Object.assign(p, { giro: this.mesa.giro + g.giro }); }
   llevar(g, x, y, z, giro) { const [a, b] = this.mesa.local(x, z); Object.assign(g, { a, b, y: y - this.mesa.y, giro: giro - this.mesa.giro }); this.colocar(g); }
   reescala(f) { for (const g of this.sueltas()) { g.a *= f; g.b *= f; g.y *= f; this.colocar(g); } }
