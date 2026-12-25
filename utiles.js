@@ -80,13 +80,13 @@ export class Utiles {
   sacarla(c) { c.guardada = c.entra = null; c.b.setEnabled(true); }
   meter(dt) {
     for (const c of this.cosas) {
-      if (c.en !== 'mundo') { if (c.guardada || c.entra) this.sacarla(c); c.recien = .8; continue; }
+      if (c.en !== 'mundo') { if (c.guardada || c.entra) this.sacarla(c); c.recien = .8; c.afuera = 0; continue; }
       if (c.guardada) { const d = this.destino(c); this.pon(c, d.p, d.q); continue; }
       if (c.entra) { // primero sube y se pone encima; después baja derecho
         const e = c.entra, d = this.destino(c), k = e.t = Math.min(1, e.t + dt * 2.2), s = x => x * x * (3 - 2 * x), h = Math.max(e.p.y, d.p.y + .26), u = s(Math.min(1, k / .55)), w = s(Math.max(0, (k - .55) / .45)), p = V().lerpVectors(e.p, d.p, u); p.y = k < .55 ? e.p.y + (h - e.p.y) * s(Math.min(1, k / .35)) : h + (d.p.y - h) * w; this.pon(c, p, Q().slerpQuaternions(e.q, d.q, u));
         if (k === 1) { const l = c.entra.no ? null : this.lugar[c.id]; c.entra = null; if (l) c.guardada = l.n; else { this.sacarla(c); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); } this.suena('bote', 2.5); } continue;
       }
-      const recien = (c.recien = Math.max(0, (c.recien ?? 0) - dt)) > 0, v = c.b.linvel(); if (this.enMesa(c)) continue; const suya = this.lugar[c.id]?.n, quieta = Math.hypot(v.x, v.y, v.z) < 2, en = (g, m) => recien ? this.sobre(c, g, m, .5) : quieta && this.sobre(c, g);
+      const recien = (c.recien = Math.max(0, (c.recien ?? 0) - dt)) > 0, v = c.b.linvel(); if (this.enMesa(c)) { c.afuera = 0; continue; } if (c.id === 'tablet' && (c.afuera = (c.afuera ?? 0) + dt) > .5) { c.afuera = 0; this.guardar(c, true); continue; } /* regla de David (24/12): la tablet, soltada en cualquier parte, vuelve sola a la mesa */ const suya = this.lugar[c.id]?.n, quieta = Math.hypot(v.x, v.y, v.z) < 2, en = (g, m) => recien ? this.sobre(c, g, m, .5) : quieta && this.sobre(c, g);
       if (Object.entries(this.guarda).some(([n, g]) => n !== suya && en(g, .03))) this.guardar(c, true); else if (suya && en(this.guarda[suya], .13)) this.guardar(c); // en la que no es, solo si cae adentro; al lado, se queda en el piso
     }
   }

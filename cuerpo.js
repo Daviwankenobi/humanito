@@ -37,6 +37,9 @@ const deVector = (v, o) => { const a = v.length(); return a < 1e-7 ? o.identity(
 const inercia = (b, e) => { const m = b.effectiveWorldInvInertia(); return e.x * (m.m11 * e.x + 2 * m.m12 * e.y + 2 * m.m13 * e.z) + e.y * (m.m22 * e.y + 2 * m.m23 * e.z) + e.z * m.m33 * e.z; };
 const v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), q1 = Q(), q2 = Q(), q3 = Q(), q4 = Q(), e1 = new THREE.Euler();
 
+// sentado en el suelo con las piernas cruzadas y la tablet en las manos: la pose que aprobó David (fase1-entrega2-imagen.png). [x, y, z, w] de cada hueso
+const ASIENTO = { y: .075, h: { cadera: [-.05, 0, 0, .9988], cintura: [.0899, 0, 0, .996], pecho: [.06, 0, 0, .9982], cuello: [.025, 0, 0, .9997], cabeza: [.1494, 0, 0, .9888], brazoI: [-.4485, .1977, -.139, .8605], antebrazoI: [-.1956, -.4563, -.4291, .7546], manoI: [.2645, .199, -.0827, -.94], dedosI: [.0799, .0333, -.3303, .9399], brazoD: [-.4485, -.1977, .139, .8605], antebrazoD: [-.1956, .4563, .4291, .7546], manoD: [.2645, -.199, .0827, -.94], dedosD: [-.0799, .0333, -.3303, -.9399], musloI: [.7371, -.5564, .2668, -.2754], piernaI: [-.8645, -.0344, -.0114, -.5013], pieI: [.2648, -.5377, .6915, .4032], musloD: [.738, .5963, -.2787, -.1485], piernaD: [-.9718, .0387, .0053, -.2326], pieD: [.2611, .3437, -.7859, .4428] } };
+
 export class Humanito {
   constructor(R, mundo, escena, clips, mov, acciones, cual = 0) {
     this.capas = capas(cual); this.otros = []; this.evita = null; this.R = R; this.mundo = mundo; this.escena = escena; this.g = 28; this.t = 0; this.estado = 'suelto'; this.fuerza = 0; this.reloj = 0; this.raiz = V(); this.giro = 0; this.mira = null; this.agarres = new Map(); this.avisos = []; this.puntas = [];
@@ -62,7 +65,7 @@ export class Humanito {
   suelo(x, y, z) { const r = this.mundo.castRay(new this.R.Ray({ x, y: y + .25, z }, { x: 0, y: -1, z: 0 }), 60, true, undefined, G.rayoCuarto); return r ? y + .25 - r.timeOfImpact : this.raiz.y; } // si la superficie se está rehaciendo, vale la última
   // lo pone en un lugar, un poco en el aire, y lo deja caer
   aparecer(x, y, z, giro, alto = .5) {
-    this.despertar(); this.soltarTodo(); this.raiz.set(x, y, z); this.giro = giro; q1.setFromAxisAngle(ARRIBA, giro);
+    this.asiento = null; this.despertar(); this.soltarTodo(); this.raiz.set(x, y, z); this.giro = giro; q1.setFromAxisAngle(ARRIBA, giro);
     for (const n of this.orden) { const p = this.p[n]; v1.copy(this.reposo[n]).applyQuaternion(q1).add(v2.set(x, y + alto, z)); p.b.setTranslation(v1, true); p.b.setRotation(q1, true); p.b.setLinvel({ x: 0, y: 0, z: 0 }, true); p.b.setAngvel({ x: 0, y: 0, z: 0 }, true); }
     this.estado = 'suelto'; this.fuerza = 0; this.reloj = 0; this.calma = 0; this.saludo = 0; this.dejar();
   }
@@ -70,7 +73,7 @@ export class Humanito {
   // ---- manos
   masCercano(punto) { let m = null, dm = 1e9; for (const n of this.orden) { const b = this.p[n].b; for (let i = 0; i < b.numColliders(); i++) { const r = b.collider(i).projectPoint(punto, true); if (!r) continue; const d = r.isInside ? 0 : v1.copy(r.point).distanceTo(punto); if (d < dm) { dm = d; m = { n, d, punto: V().copy(r.point) }; } } } return m; }
   tomar(id, punto, max, giro = Q()) { // giro: orientación de la mano; al tomarlo del tronco lo gira contigo
-    const c = this.masCercano(punto); if (!c || c.d > max || this.agarres.has(id)) return false; this.despertar();
+    if (this.asiento) return false; /* sentado jugando no se le puede levantar */ const c = this.masCercano(punto); if (!c || c.d > max || this.agarres.has(id)) return false; this.despertar();
     const { R, mundo } = this, p = this.leer(c.n), a = c.punto.clone().sub(p.pos).applyQuaternion(q1.copy(p.rot).invert()), m = mundo.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(c.punto.x, c.punto.y, c.punto.z));
     const j = mundo.createImpulseJoint(R.JointData.spherical({ x: 0, y: 0, z: 0 }, a), m, p.b, true); this.agarres.set(id, { n: c.n, m, j, en: c.punto.clone(), va: V().copy(punto), q: giro.clone(), rel: giro.clone().invert().multiply(p.rot), gira: p.d.g === 'tronco' }); this.estado = 'tomado'; this.fuerza = 0; this.reloj = 0; this.dejar(); this.avisos.push(['tomado', 1]); return true;
   }
@@ -83,10 +86,10 @@ export class Humanito {
   soltarTodo() { for (const id of [...this.agarres.keys()]) { this.mundo.removeRigidBody(this.agarres.get(id).m); this.agarres.delete(id); } }
   impulsar(dv) { this.despertar(); for (const n of this.orden) { const b = this.p[n].b; b.setLinvel(v1.copy(b.linvel()).add(dv), true); } } // lanzarlo sin romper las articulaciones
   golpe(n, dir, fuerza) { this.despertar(); const m = this.masa * fuerza; this.p[n].b.applyImpulse({ x: dir.x * m, y: dir.y * m, z: dir.z * m }, true); }
-  caer() { if (this.estado === 'tomado' || this.estado === 'suelto') return; this.estado = 'suelto'; this.fuerza = 0; this.reloj = 0; this.calma = 0; this.dejar(); this.avisos.push(['caer', 1]); }
+  caer() { if (this.estado === 'tomado' || this.estado === 'suelto') return; this.asiento = null; this.estado = 'suelto'; this.fuerza = 0; this.reloj = 0; this.calma = 0; this.dejar(); this.avisos.push(['caer', 1]); }
   // ---- caminar, comer y jugar: movimientos de personas reales (acciones.json)
   prepararAcciones(ac) {
-    this.ac = {}; this.accion = null; this.meta = null; this.rapidez = 0; this.fase = 0; this.pc = 0; this.bloqueado = 0; this.llego = false; this.decaido = 0; this.cierra = { I: 0, D: 0 }; this.alc = { I: { p: V(), w: 0, meta: 0 }, D: { p: V(), w: 0, meta: 0 } };
+    this.ac = {}; this.accion = null; this.meta = null; this.rapidez = 0; this.fase = 0; this.pc = 0; this.bloqueado = 0; this.llego = false; this.decaido = 0; this.enojo = 0; this.furia = 0; this.cierra = { I: 0, D: 0 }; this.alc = { I: { p: V(), w: 0, meta: 0 }, D: { p: V(), w: 0, meta: 0 } };
     for (const n in this.gh) this.gh[n].quaternion.copy(this.hueso[n].quaternion); this.gh.cadera.position.copy(this.hueso.cadera.position); this.guia.updateMatrixWorld(true); // vuelve al reposo: de ahí parte el mezclador
     this.base = Object.keys(this.gh).map(n => [this.gh[n], this.gh[n].quaternion.clone()]); this.baseY = this.gh.cadera.position.clone(); if (!ac) return; const g = this.gh, fin = q => q.clone();
     for (const c of ac.clips) {
@@ -96,6 +99,32 @@ export class Humanito {
   }
   dejar() { this.accion = null; this.meta = null; this.rapidez = 0; this.alc.I.meta = this.alc.D.meta = 0; if (this.estado === 'suelto' || this.estado === 'tomado') this.apoyo(true); }
   hacer(n, op = {}) { const m = this.ac[n], g = this.gh; this.accion = { n, m, q: op.desde ?? 0, hasta: op.hasta ?? m.f - 1, vel: op.vel ?? 1, arriba: !!op.arriba, ent: op.ent ?? .28, sal: op.sal ?? .35, t: 0, s: 0, alMarca: op.alMarca, snap: Object.fromEntries(Object.keys(m.h).map(k => [k, g[k].quaternion.clone()])), sy: g.cadera.position.y }; this.apoyo(false); }
+  // ---- sentarse a jugar: parte de una grabación real de alguien en el suelo (levantarse.json) puesta al revés y termina en la pose aprobada. Mientras tanto nada lo levanta ni lo bota
+  // PROVISORIO: cuando esté la grabación de una persona sentándose, reemplaza aquí a la que va al revés
+  bajada() { // el momento de una grabación que más se parece a estar sentado
+    if (this.baja) return this.baja; const g = this.gh, q0 = Object.keys(g).map(n => [g[n], g[n].quaternion.clone()]), p0 = g.cadera.position.clone(), gp = this.guia.position.clone(), gq = this.guia.quaternion.clone(); this.guia.position.set(0, 0, 0); this.guia.quaternion.identity(); for (const n in ASIENTO.h) g[n].quaternion.fromArray(ASIENTO.h[n]); g.cadera.position.set(0, 0, 0); this.guia.updateMatrixWorld(true);
+    const mio = this.rasgos((n, a) => a ? v1.copy(a).applyMatrix4(g[n].matrixWorld) : v1.setFromMatrixPosition(g[n].matrixWorld)); for (const [b, q] of q0) b.quaternion.copy(q); g.cadera.position.copy(p0); this.guia.position.copy(gp); this.guia.quaternion.copy(gq); this.guia.updateMatrixWorld(true);
+    let mejor = null; for (const m of this.mov) m.rasgos.forEach((r, i) => { let s = 0, k = 0; for (let j = 0; j < r.length; j += 3) { s += r[j] * mio[j] + r[j + 2] * mio[j + 2]; k += r[j + 2] * mio[j] - r[j] * mio[j + 2]; } const gi = Math.atan2(k, s), co = Math.cos(gi), si = Math.sin(gi); let d = 0; for (let j = 0; j < r.length; j += 3) d += (r[j] * co + r[j + 2] * si - mio[j]) ** 2 + (r[j + 1] - mio[j + 1]) ** 2 + (r[j + 2] * co - r[j] * si - mio[j + 2]) ** 2; d += Math.abs(m.y[Math.min(m.f - 1, i * 2)] - .1) * 2; if (!mejor || d < mejor.d) mejor = { m, i: i * 2, g: gi, d }; }); return this.baja = mejor;
+  }
+  giroAsiento() { return -this.bajada().g; } // cuánto queda girado, al sentarse, respecto de como estaba de pie
+  sentarse() { const { m, i, g } = this.bajada(), h = this.gh; this.meta = null; this.accion = null; this.rapidez = 0; this.mira = null; this.saludo = Math.min(this.saludo ?? 0, .0001); this.asiento = { m, i, q: m.f - 1, t: 0, s: 0, k: 0, giro: -g, mira: this.giro - g, vaiven: Q(), empuje: V(), dedoI: 0, dedoD: 0, cabeza: 0, gira: 0, sy: h.cadera.position.y, snap: Object.fromEntries(Object.keys(m.h).map(n => [n, h[n].quaternion.clone()])) }; this.serenar(); }
+  levantarse() { if (!this.asiento) return; this.asiento = null; if (this.estado === 'depie') this.parar(); }
+  sentar(dt) { // devuelve cuánto le falta para quedar sentado
+    if (this.asiento.tirado) return this.patalear(dt); const a = this.asiento, { m } = a, g = this.gh, u = m.f - 1, q0 = a.q, x = (q, k) => { const i = Math.min(u - 1, Math.floor(q)); return m.xz[i * 2 + k] + (m.xz[i * 2 + 2 + k] - m.xz[i * 2 + k]) * (q - i); }; a.t += dt; a.q = Math.max(a.i, a.q - dt * m.fps * 1.35 * paso(-.1, .4, a.t)); if (a.q < a.i + 14) a.s += dt; a.k = Math.min(1, a.s / .8); const ent = paso(0, .45, a.t), k = paso(0, 1, a.k), i = Math.min(u - 1, Math.floor(a.q)), t = a.q - i;
+    if (a.k < 1) { const dx = x(a.q, 0) - x(q0, 0), dz = x(a.q, 1) - x(q0, 1), co = Math.cos(this.giro), si = Math.sin(this.giro), rx = dx * co + dz * si, rz = dz * co - dx * si, l = Math.hypot(rx, rz); if (l > 1e-6 && this.libre(rx / l, rz / l)) { this.raiz.x += rx; this.raiz.z += rz; } }
+    for (const n in ASIENTO.h) { const b = g[n].quaternion; if (m.h[n] && k < 1) { b.fromArray(m.h[n], i * 4).slerp(q2.fromArray(m.h[n], i * 4 + 4), t); if (ent < 1) b.copy(q1.copy(a.snap[n]).slerp(b, ent)); } q3.fromArray(ASIENTO.h[n]); if (n === 'cadera') q3.premultiply(q4.setFromAxisAngle(ARRIBA, a.giro)); b.slerp(q3, k); }
+    if (k === 1) { q3.setFromAxisAngle(ARRIBA, this.giro); g.cadera.quaternion.premultiply(q4.copy(q3).invert().multiply(a.vaiven).multiply(q3)); g.cabeza.quaternion.multiply(q4.setFromEuler(e1.set(a.cabeza, a.gira, 0))); g.dedosI.quaternion.multiply(q4.setFromEuler(e1.set(0, 0, -a.dedoI))); g.dedosD.quaternion.multiply(q4.setFromEuler(e1.set(0, 0, a.dedoD))); }
+    const y = m.y[i] + (m.y[i + 1] - m.y[i]) * t, p = g.cadera.position; p.y = (a.sy + (y - a.sy) * ent) * (1 - k) + ASIENTO.y * k; p.x *= 1 - ent; p.z *= 1 - ent; return 1 - k;
+  }
+  // ---- la rabieta, desde sentado: se echa de espalda y patalea (acciones.json, 'rabieta'). Vale como estar sentado: nada lo levanta ni lo bota hasta que se pare
+  tirarse({ x, z, giro }) { const h = this.gh, m = this.ac.rabieta; let d = giro - this.asiento.mira; d = Math.atan2(Math.sin(d), Math.cos(d)); this.asiento = { ...this.asiento, tirado: true, t: 0, q: 0, u: 0, dx: x - this.raiz.x, dz: z - this.raiz.z, dg: giro - this.giro, mira: giro, sy: h.cadera.position.y, snap: Object.fromEntries(Object.keys(m.h).map(n => [n, h[n].quaternion.clone()])) }; this.asiento.dg = Math.atan2(Math.sin(this.asiento.dg), Math.cos(this.asiento.dg)); }
+  patalear(dt) {
+    const a = this.asiento, m = this.ac.rabieta, g = this.gh, u = m.f - 1; a.t += dt; a.q = Math.min(u, a.q + dt * m.fps * 1.6); const k = paso(0, .6, a.t), d = k - a.u, i = Math.min(u - 1, Math.floor(a.q)), t = a.q - i; a.u = k; this.raiz.x += a.dx * d; this.raiz.z += a.dz * d; this.giro += a.dg * d;
+    for (const n in m.h) { const b = g[n].quaternion; b.fromArray(m.h[n], i * 4).slerp(q2.fromArray(m.h[n], i * 4 + 4), t); if (k < 1) b.copy(q1.copy(a.snap[n]).slerp(b, k)); } const p = g.cadera.position; p.set(0, a.sy + (m.y[i] + (m.y[i + 1] - m.y[i]) * t - a.sy) * k, 0); return 1;
+  }
+  enfurecer(dt) { // parado con rabia: el tronco y los brazos de alguien enojado de verdad ('furia'), yendo y viniendo despacio
+    this.furia += Math.max(-dt * 2.5, Math.min(dt * 2.5, (this.enojo ? 1 : 0) - this.furia)); if (this.furia < .01) return; const m = this.ac.furia, x = (.5 - .5 * Math.cos(this.t * 1.7)) * (m.f - 1), i = Math.min(m.f - 2, Math.floor(x)), w = paso(0, 1, this.furia); for (const n in m.h) if (/^(cintura|pecho|brazo|antebrazo|mano)/.test(n)) this.gh[n].quaternion.slerp(q1.fromArray(m.h[n], i * 4).slerp(q2.fromArray(m.h[n], i * 4 + 4), x - i), w);
+  }
   terminar() { if (this.accion) this.accion.hasta = -1; }
   alcanzar(s, p) { const a = this.alc[s]; if (p) a.p.copy(p); a.meta = p ? 1 : 0; } // lleva esa mano a un punto
   agarre(s, o = V()) { const p = this.leer('antebrazo' + s), m = s === 'I' ? 1 : -1; return o.copy(this.reposo['mano' + s]).add(v5.set(m * Math.sin(A) * .055, -Math.cos(A) * .055, 0)).sub(this.reposo['antebrazo' + s]).applyQuaternion(p.rot).add(p.pos); }
@@ -106,12 +135,12 @@ export class Humanito {
   andar(dt) { // va hacia la meta: gira, acelera, frena y se acomoda; devuelve cuánto avanzó
     const q = this.meta; this.llego = false; const parado = () => { this.rapidez += Math.max(-4 * dt, -this.rapidez); return 0; }; if (!q) return parado();
     const dx = q.x - this.raiz.x, dz = q.z - this.raiz.z, d = Math.hypot(dx, dz), lejos = d > (q.giro === undefined ? .05 : .28), gm = lejos ? Math.atan2(dx, dz) : q.giro ?? this.giro; let dg = gm - this.giro; dg = Math.atan2(Math.sin(dg), Math.cos(dg)); this.giro += Math.sign(dg) * Math.min(Math.abs(dg), (lejos ? 6 : 5) * dt); this.dando = Math.abs(dg) > .15;
-    const mx = (q.correr && d > .5 ? 1.15 : .5) * (1 - .3 * this.decaido), qu = Math.min(mx, d * 4.5) * (lejos ? Math.max(0, Math.cos(dg)) : 1); this.rapidez += Math.max(-4 * dt, Math.min(2.6 * dt, qu - this.rapidez)); if (d < .025 && Math.abs(dg) < .1) { this.llego = true; return parado(); }
+    const mx = (q.correr && d > .5 ? 1.15 : this.enojo ? .4 : .5) * (1 - .3 * this.decaido), qu = Math.min(mx, d * 4.5) * (lejos ? Math.max(0, Math.cos(dg)) : 1); this.rapidez += Math.max(-4 * dt, Math.min(2.6 * dt, qu - this.rapidez)); if (d < .025 && Math.abs(dg) < .1) { this.llego = true; return parado(); }
     const ux = lejos ? Math.sin(this.giro) : dx / (d || 1), uz = lejos ? Math.cos(this.giro) : dz / (d || 1); this.mide = (this.mide ?? 0) - dt; if (this.mide <= 0) { this.mide = .04; this.paso1 = d < .03 || this.libre(ux, uz); } if (!this.paso1) { this.bloqueado += dt; this.rapidez = 0; return 0; } this.bloqueado = 0;
     const a = Math.min(this.rapidez * dt, d); this.raiz.x += ux * a; this.raiz.z += uz * a; return a * (Math.sin(this.giro) * ux + Math.cos(this.giro) * uz < -.2 ? -1 : 1);
   }
   marchar(w, k) { // pose de caminar (k = 0) o trotar (k = 1), según la fase del paso
-    if (w < .002 || !this.ac.caminar) return; const g = this.gh, m = this.ac.caminar, t = this.ac.trotar, f = this.fase - Math.floor(this.fase), L = (m, o) => { const x = f * (m.f - 1); o.i = Math.min(m.f - 2, Math.floor(x)); o.t = x - o.i; o.y = m.y[o.i] + (m.y[o.i + 1] - m.y[o.i]) * o.t; return o; }, a = L(m, {}), b = L(t, {});
+    if (w < .002 || !this.ac.caminar) return; const g = this.gh, m = this.enojo ? this.ac.caminarRabia : this.ac.caminar, t = this.ac.trotar, f = this.fase - Math.floor(this.fase), L = (m, o) => { const x = f * (m.f - 1); o.i = Math.min(m.f - 2, Math.floor(x)); o.t = x - o.i; o.y = m.y[o.i] + (m.y[o.i + 1] - m.y[o.i]) * o.t; return o; }, a = L(m, {}), b = L(t, {});
     for (const n in m.h) { q1.fromArray(m.h[n], a.i * 4).slerp(q2.fromArray(m.h[n], a.i * 4 + 4), a.t); if (k > .01) { q2.fromArray(t.h[n], b.i * 4).slerp(q3.fromArray(t.h[n], b.i * 4 + 4), b.t); q1.slerp(q2, k); } g[n].quaternion.slerp(q1, w); }
     g.cadera.position.y += (a.y + (b.y - a.y) * k - g.cadera.position.y) * w; g.cadera.position.x *= 1 - w; g.cadera.position.z *= 1 - w;
   }
@@ -173,11 +202,13 @@ export class Humanito {
     if (enPie) {
       const lev = this.estado === 'levantando'; this.fuerza = lev ? .4 + .6 * paso(0, .4, this.reloj) : 1;
       const y0 = this.suelo(ca.pos.x, ca.pos.y, ca.pos.z); this.raiz.y += (y0 - this.raiz.y) * Math.min(1, dt * 10);
+      if (this.asiento) { this.mal = 0; this.fuerza = 1; if (y0 < this.raiz.y - .35) { this.caer(); return this.avanzarSuelto(dt); } } else {
       // cede cuando lo empujan: la meta se corre hacia donde quedó, dando pasitos
       const cb = this.leer('cabeza').b.worldCom(), cm = p.cabeza.cAnt, hx = isNaN(cm.y) ? 0 : cb.x - cm.x, hz = isNaN(cm.y) ? 0 : cb.z - cm.z, gx = (ca.pos.x - ca.pT.x) * .2 + (pe.pos.x - pe.pT.x) * .35 + hx * .45, gz = (ca.pos.z - ca.pT.z) * .2 + (pe.pos.z - pe.pT.z) * .35 + hz * .45, er = Math.hypot(gx, gz); if (er > .012) { const k = Math.min(1, (lev ? 3 : 16) * dt); this.raiz.x += gx * k; this.raiz.z += gz * k; if (!lev) camina = Math.min(1, er * 9); }
       const incl = v1.copy(ARRIBA).applyQuaternion(pe.rot).dot(v2.copy(ARRIBA).applyQuaternion(pe.qT)); if (!lev && (er > .2 || incl < .72 || ca.pos.y < ca.pT.y - .14)) this.mal = (this.mal ?? 0) + dt; else this.mal = 0;
       if (this.mal > .05 || (lev && this.reloj > .3 && er > .3) || y0 < this.raiz.y - .35) { this.mal = 0; this.caer(); return this.avanzarSuelto(dt); }
       if (!lev && !actua) anda = this.andar(dt); if (this.mira && !lev && !actua && !this.meta) { let d = Math.atan2(this.mira.x - this.raiz.x, this.mira.z - this.raiz.z) - this.giro; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > .75) this.girando = true; if (Math.abs(d) < .12) this.girando = false; if (this.girando) { this.giro += Math.sign(d) * Math.min(Math.abs(d), 2.4 * dt); camina = Math.max(camina, .6); } }
+      }
       this.saludo = this.saludo > 0 && !lev ? Math.max(.0001, this.saludo - dt) : this.saludo;
     }
     const sal = this.estado === 'depie' && this.saludo > .3 && !this.meta && !this.accion ? 1 : 0, meta = { Caminar: 0, Saludar: (1 - camina) * sal }; meta.Quieto = 1 - meta.Saludar;
@@ -185,15 +216,15 @@ export class Humanito {
     for (const [b, q] of this.base) b.quaternion.copy(q); this.gh.cadera.position.copy(this.baseY); this.mix.update(dt); for (const [b, q] of this.base) q.copy(b.quaternion); this.baseY.copy(this.gh.cadera.position); if (!enPie) return this.avanzarSuelto(dt);
     if (this.estado === 'levantando' && this.posar(dt)) { this.estado = 'depie'; this.clip = null; this.apoyo(true); if (!this.saludo) this.saludo = 2.4; }
     if (this.estado === 'depie') {
-      const v = this.rapidez, k = paso(.6, .95, v), w = Math.max(camina, Math.min(1, v / .22), this.meta && this.dando ? .55 : 0), P = (this.ac.caminar?.paso ?? 1) * (1 - k) + (this.ac.trotar?.paso ?? 1) * k; this.pc += (w - this.pc) * Math.min(1, dt * 9); this.fase += anda ? anda / P : w > .05 ? dt * 1.5 : 0; if (this.fase < 0) this.fase += 1e3;
-      if (this.decaido > .01) { this.gh.cintura.quaternion.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), .14 * this.decaido)); this.gh.cabeza.quaternion.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), .16 * this.decaido)); } this.marchar(this.pc, k); this.actuar(dt); this.postura?.(this.gh); if (this.mastica) this.gh.cabeza.quaternion.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), this.mastica));
+      const v = this.rapidez, k = paso(.6, .95, v), w = Math.max(camina, Math.min(1, v / .22), this.meta && this.dando ? .55 : 0), P = ((this.enojo ? this.ac.caminarRabia : this.ac.caminar)?.paso ?? 1) * (1 - k) + (this.ac.trotar?.paso ?? 1) * k; this.pc += (w - this.pc) * Math.min(1, dt * 9); this.fase += anda ? anda / P : w > .05 ? dt * 1.5 : 0; if (this.fase < 0) this.fase += 1e3;
+      if (this.decaido > .01) { this.gh.cintura.quaternion.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), .14 * this.decaido)); this.gh.cabeza.quaternion.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), .16 * this.decaido)); } this.enfurecer(dt); this.marchar(this.pc, k); this.actuar(dt); this.postura?.(this.gh); if (this.asiento) this.enAire = this.sentar(dt); if (this.mastica) this.gh.cabeza.quaternion.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), this.mastica));
     }
     // músculos: llevan cada parte hacia la pose, con fuerza limitada
     this.guia.position.copy(this.raiz); this.guia.quaternion.setFromAxisAngle(ARRIBA, this.giro); this.guia.updateMatrixWorld(true);
     for (const s of 'ID') { const a = this.alc[s]; a.w += Math.max(-dt * 4.5, Math.min(dt * 4.5, (this.estado === 'depie' ? a.meta : 0) - a.w)); if (a.w > .01) { this.brazoHacia(s, a.p, a.w * a.w * (3 - 2 * a.w)); this.guia.updateMatrixWorld(true); } }
     // ninguna postura pasa del piso
-    if (this.estado === 'levantando' || this.accion) { let b = 0; for (const [h, q, rad] of this.apoyos) b = Math.min(b, v1.copy(q).applyMatrix4(h.matrixWorld).y - rad - this.raiz.y); if (b < 0) { this.guia.position.y -= b; this.guia.updateMatrixWorld(true); } } const f = this.fuerza;
-    const solo = this.estado === 'depie' && !this.agarres.size && !this.vecino(); if (!solo) { this.despertar(); this.paz = 0; } let lejos = 0; if (solo && this.apoya) this.despejar();
+    if (this.estado === 'levantando' || this.accion || (this.asiento && this.enAire > 0)) { let b = 0; for (const [h, q, rad] of this.apoyos) b = Math.min(b, v1.copy(q).applyMatrix4(h.matrixWorld).y - rad - this.raiz.y); if (this.asiento) b *= this.enAire; if (b < 0) { this.guia.position.y -= b; this.guia.updateMatrixWorld(true); } } const f = this.fuerza;
+    const solo = this.estado === 'depie' && !this.agarres.size && (!!this.asiento || !this.vecino()); if (this.asiento && !this.sereno) this.serenar(); if (!solo) { this.despertar(); this.paz = 0; } let lejos = 0; if (solo && this.apoya && !this.asiento) this.despejar();
     for (const n of orden) {
       const o = p[n], b = o.b, h = this.gh[n]; h.matrixWorld.decompose(o.pT, o.qT, v1); if (n === 'cabeza' && this.mira) this.mirar(o, dt); if (this.sereno) { this.seguir(o, dt); continue; }
       b.setGravityScale(1 - f, false); const meta = v1.copy(o.com).applyQuaternion(o.qT).add(o.pT), ade = v4.set(0, 0, 0); if (!isNaN(o.cAnt.y)) { ade.copy(meta).sub(o.cAnt).divideScalar(dt); const l = ade.length(); if (l > 30) ade.set(0, 0, 0); else if (l > 9) ade.setLength(9); } o.cAnt.copy(meta);

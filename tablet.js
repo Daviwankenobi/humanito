@@ -1,0 +1,64 @@
+// Humanito y la tablet (entrega 2): cuando la ve en la mesa va por ella, se aleja un poco, se sienta en el suelo y juega. Si se la quitas se para, y vuelve por ella cuando está otra vez en la mesa. Todo en "alturas de humanito".
+import * as THREE from 'three';
+import { MESA } from './escuela.js';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), ARRIBA = V(0, 1, 0), HX = MESA.ancho / 2, HZ = MESA.fondo / 2;
+const suave = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+const ESPERA = 4; // segundos que la tablet está en la mesa antes de que vaya por ella: el rato que hay para mandarlo a ordenar
+const INCLINA = .65, DEPIE = V(0, -.02, .19), SENTADO = V(0, .22, .205), COSTADO = .135; // cómo la sostiene: desde el pecho al caminar y, sentado, desde el piso (la pose que aprobó David)
+
+export class Tablet {
+  constructor({ vida, mesa, utiles, manos, suena, rabia }) { // manos(): los dedos de la persona que están empujando
+    Object.assign(this, { vida, yo: vida.yo, mesa, utiles, manos, suena, rabia, activa: true, espera: ESPERA, k: 0, de: null, fase: 'nada', brillo: 0 });
+    vida.antojo = () => this.antojo();
+  }
+  get cosa() { return this.utiles.cosas.find(c => c.id === 'tablet'); }
+  get jugando() { return !!this.yo.asiento; }
+  libre(c) { return c.en === 'mundo' && !c.entra && !this.utiles.cola.length && this.utiles.donde(c) === 'mesa'; } // se puede ir a buscar
+  antojo() { const { mesa, yo } = this, c = this.cosa, r = this.rabia.antojo(); return r ? r : this.activa && mesa.hay && c && this.espera <= 0 && mesa.suelo && this.libre(c) && !yo.asiento ? Object.assign(this.guion(c), { cierra: true }) : null; }
+  // ---- dónde se para a tomarla y dónde se sienta
+  alBorde(c) { const [a] = this.mesa.local(c.pos.x, c.pos.z), p = this.mesa.punto(Math.max(-HX + .1, Math.min(HX - .1, a)), HZ + .15); return { x: p.x, z: p.z, giro: this.mesa.giro + Math.PI }; }
+  rincones() { // por delante de la mesa, a un costado para no taparla, donde quepa sentado y a la vista de la persona
+    const { mesa, vida, utiles, yo } = this, o = mesa.persona().ojos, L = [];
+    for (const b of [.72, .9, .6, 1.1]) for (const a of [-.62, .62, -.35, .35, -.9, .9, 0]) {
+      const p = mesa.punto(a, HZ + b).setY(mesa.y), lejosO = Math.hypot(p.x - o.x, p.z - o.z), h = mesa.piso(p.x, mesa.y + .25, p.z); if (lejosO < .75 || h === null || Math.abs(h - mesa.y) > .06 || !mesa.holgado(p.x, p.z) || mesa.oculto(p.x, p.z) || vida.estorba?.(p.x, p.z, .3)) continue;
+      if (utiles.sueltas().some(g => { const m = utiles.mundo(g); return Math.hypot(m.x - p.x, m.z - p.z) < .75; }) || utiles.cosas.some(c => c.en === 'mundo' && !c.guardada && c.pos.y < mesa.y + .25 && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < .34)) continue;
+      p.costo = Math.hypot(p.x - yo.raiz.x, p.z - yo.raiz.z) * .5 + Math.abs(b - .72) + (Math.abs(a) < .5 ? .3 : 0); L.push(p);
+    } return L.sort((p, q) => p.costo - q.costo);
+  }
+  // ---- cómo la lleva
+  puesto() { // dónde va la tablet en sus manos
+    const { yo } = this, a = yo.asiento, k = a ? suave((a.k - .2) / .8) : 0, pe = yo.leer('pecho'), q = pe.rot.clone(), p = DEPIE.clone().applyQuaternion(q).add(pe.pos), inc = Q().setFromAxisAngle(V(1, 0, 0), -INCLINA), vuelta = Q().setFromAxisAngle(ARRIBA, Math.PI);
+    if (k > 0) { const g = Q().setFromAxisAngle(ARRIBA, a.mira).premultiply(a.vaiven); p.lerp(SENTADO.clone().applyQuaternion(g).add(yo.raiz), k); q.slerp(g, k); }
+    return { p, q: q.multiply(inc).multiply(vuelta) };
+  }
+  sigue(c, dt) { const m = this.puesto(); this.k = Math.min(1, this.k + dt * 2.2); const u = suave(this.k); c.pos.lerpVectors(this.de.p, m.p, u); c.rot.slerpQuaternions(this.de.q, m.q, u); }
+  brazos(c) { // las dos manos, una a cada lado
+    const { yo } = this, a = yo.asiento, d = V(1, 0, 0).applyQuaternion(c.rot); d.multiplyScalar(COSTADO * Math.sign(d.x * Math.cos(yo.giro) - d.z * Math.sin(yo.giro) || 1)); if (a && a.k > .55) { yo.alcanzar('I', null); yo.alcanzar('D', null); yo.cierra.I = yo.cierra.D = 0; return; } yo.alcanzar('I', c.pos.clone().add(d)); yo.alcanzar('D', c.pos.clone().sub(d));
+  }
+  // ---- el guion
+  *guion(c) {
+    const { vida, yo, mesa } = this; this.fase = 'va'; if (!this.rabia.activa) this.rabia.sereno(); yo.mira = c.pos; const cerca = () => mesa.falta(yo.raiz.x, yo.raiz.z) < .45 && mesa.local(yo.raiz.x, yo.raiz.z)[1] > HZ;
+    let descansa = ESPERA; try {
+      const llego = yield* vida.ir(() => { if (!this.libre(c)) return null; mesa.arrima = cerca(); return this.alBorde(c); }, false, 14);
+      if (!llego) { if (this.libre(c)) { yield* vida.noLlego(c); c.imp = null; } return; }
+      // estira los brazos y la toma
+      let t = 0; const lado = s => c.pos.clone().add(V(Math.cos(yo.giro), 0, -Math.sin(yo.giro)).multiplyScalar(s * .13)).add(V(0, .015, 0)); while (t < .75) { if (!this.libre(c)) return; yo.alcanzar('I', lado(1)); yo.alcanzar('D', lado(-1)); t += yield; if (t > .4 && yo.agarre('D').distanceTo(lado(-1)) < .06) break; }
+      this.de = { p: c.pos.clone(), q: c.rot.clone() }; this.k = 0; c.sigue = dt => this.sigue(c, dt); c.quitable = true; vida.tomarla(c); this.rabia.calmar(); yo.cierra.I = yo.cierra.D = .6; this.fase = 'lleva'; const tiene = () => c.en === 'suya';
+      t = 0; while (t < .75 && tiene()) { this.brazos(c); t += yield; } mesa.arrima = false;
+      // se aleja un poco
+      for (const p of this.rincones().slice(0, 3)) { const giro = this.haciaPersona(p) - yo.giroAsiento(), g = vida.ir(() => tiene() ? { x: p.x, z: p.z, giro } : null, false, 9); let r; do { this.brazos(c); yo.mira = null; r = g.next(yield); } while (!r.done); if (r.value || !tiene()) break; }
+      if (!tiene()) return yield* this.quitada(); if (mesa.falta(yo.raiz.x, yo.raiz.z) < .3) { vida.dejar(); this.utiles.volver(c); descansa = 15; return; } // no hay dónde sentarse
+      // se sienta y juega hasta que se la quiten
+      this.fase = 'sienta'; yo.mira = null; yo.sentarse(); while (tiene() && yo.asiento) { this.brazos(c); if (yo.asiento.k === 1 && this.fase !== 'juega') { this.fase = 'juega'; this.t = 0; } if (this.fase === 'juega') { this.jugar(yield, c); if (this.t > 5) this.rabia.sereno(); } else yield; } if (!tiene()) yield* this.quitada();
+    } finally { mesa.arrima = false; this.fase = 'nada'; yo.alcanzar('I', null); yo.alcanzar('D', null); yo.cierra.I = yo.cierra.D = 0; if (yo.asiento) yo.levantarse(); this.espera = descansa; }
+  }
+  *quitada() { const { yo, mesa } = this; mesa.arrima = false; this.fase = 'nada'; yo.alcanzar('I', null); yo.alcanzar('D', null); yield* this.rabia.rabieta(() => this.rincones()); } // se la quitaron de las manos: rabieta (rabia.js)
+  haciaPersona(p) { const o = this.mesa.persona().ojos; return Math.atan2(o.x - p.x, o.z - p.z); }
+  jugar(dt, c) { // mueve los pulgares y la cabeza apenas; si lo empujan, casi no se mueve
+    const { yo } = this, a = yo.asiento; if (!a) return; this.t += dt; const t = this.t, pe = yo.leer('pecho').pos, e = V(); for (const m of this.manos()) for (const b of m.bolas) if (b.on) { const d = V(pe.x - b.a.x, 0, pe.z - b.a.z), l = d.length(), y = b.a.y - pe.y; if (l < .24 && l > .01 && y > -.25 && y < .55) e.addScaledVector(d, (1 - l / .24) / l * .1); } if (e.length() > .1) e.setLength(.1);
+    a.empuje.lerp(e, Math.min(1, dt * 9)); const n = a.empuje.length(); if (n > 1e-4) a.vaiven.setFromAxisAngle(V(a.empuje.z / n, 0, -a.empuje.x / n), n); else a.vaiven.identity();
+    a.dedoI = Math.max(0, Math.sin(t * 7)) * (Math.sin(t * 1.3) > -.4 ? .22 : 0); a.dedoD = Math.max(0, Math.sin(t * 9.2 + 1)) * (Math.sin(t * .9 + 2) > -.5 ? .26 : 0); a.cabeza = Math.sin(t * .8) * .03 + Math.max(0, Math.sin(t * .37)) ** 6 * .05; a.gira = Math.sin(t * .53) * .035;
+    const luz = c.molde.m.userData.pantalla?.material.color; if (luz && (this.brillo -= dt) <= 0) { this.brillo = .12; luz.setScalar(.93 + .07 * Math.sin(t * 5) * Math.sin(t * 2.1)); }
+  }
+  cuadro(dt) { const c = this.cosa; if (!c || !this.mesa.hay) { this.espera = ESPERA; return; } if (c.en !== 'suya') c.quitable = false; if (this.fase === 'nada') { if (this.libre(c)) this.espera -= dt; else this.espera = ESPERA; } } // cada vez que vuelve a la mesa, la cuenta parte de nuevo
+}

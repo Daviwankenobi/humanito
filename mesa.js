@@ -69,7 +69,7 @@ export class Mesa {
     yo.aparecer(p.x, this.y, p.z, Math.atan2(ojos.x - p.x, ojos.z - p.z), .25);
   }
   // ---- él la rodea
-  frena(x, z) { if (!this.hay || !this.suelo) return false; const d = this.falta(x, z); return d < PASO && d < this.falta(this.yo.raiz.x, this.yo.raiz.z) - .004; } // acercarse demasiado no vale; alejarse siempre vale
+  frena(x, z) { if (!this.hay || !this.suelo || this.arrima) return false; /* arrima: va a tomar algo de la mesa y se para pegado al borde */ const d = this.falta(x, z); return d < PASO && d < this.falta(this.yo.raiz.x, this.yo.raiz.z) - .004; } // acercarse demasiado no vale; alejarse siempre vale
   cruza(p, q, aire) { // ¿el camino recto de p a q pasa por la mesa, agrandada en aire?
     const [ax, az] = this.local(p.x, p.z), [bx, bz] = this.local(q.x, q.z), dx = bx - ax, dz = bz - az; let t0 = 0, t1 = 1;
     const h = this.h; for (const [a, d, lo, hi] of [[ax, dx, h.a0 - aire, h.a1 + aire], [az, dz, h.b0 - aire, h.b1 + aire]]) { if (Math.abs(d) < 1e-6) { if (a <= lo || a >= hi) return false; continue; } let u = (lo - a) / d, v = (hi - a) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 >= t1) return false; } return true;
