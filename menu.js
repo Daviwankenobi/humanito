@@ -15,7 +15,8 @@ BOTONES.push({ id: 'comenzar', pag: ['menu'], x: 0, y: -110, an: 244, al: 36, t:
   ...[[.44, '44 cm'], [.52, '52 cm'], [.6, '60 cm']].map(([n, t], i) => ({ id: 'tam', pag: ['juego'], n, x: -83 + i * 83, y: -9, an: 78, al: 33, t, f: 56 })),
   { id: 'llamar', pag: ['juego'], x: -83, y: -58, an: 78, al: 50, t: 'Ven aquí', f: 48, dib: 'llamar' }, { id: 'mover', pag: ['juego'], x: 0, y: -58, an: 78, al: 50, t: 'Mover mesa', f: 48, dib: 'mesa' }, { id: 'salir', pag: ['juego'], x: 83, y: -58, an: 78, al: 50, t: 'Salir', f: 48, dib: 'salir' });
 BOTONES.push({ id: 'ordenar', pag: ['juego'], x: 0, y: -110, an: 244, al: 36, t: 'Mandar a ordenar', f: 72, sol: true, dib: 'orden' }, { id: 'continuar', pag: ['final'], x: 0, y: -46, an: 150, al: 44, t: 'Continuar', f: 88, sol: true });
-const ALTO = { menu: H, inventario: 184, juego: H, final: 172 }; // cuánto mide el panel en cada página
+for (const b of BOTONES) if (b.pag?.includes('juego') && b.id !== 'ordenar') b.pag.push('juego2'); // en la etapa 2 el botón no va en el menú: sale sobre la mesa
+const ALTO = { menu: H, inventario: 184, juego: H, juego2: 184, final: 172 }; // cuánto mide el panel en cada página
 const APAGADO = { mesa: 'Primero deja la tablet en la mesa', ya: 'Humanito ya está ordenando', fin: 'Etapa 1 superada' }; // por qué «Mandar a ordenar» está apagado
 const ESPERA = 1.5, GRANDE = 1.15, LEJOS = .46, BAJO = .155; // segundos mostrando la palma; tamaño del panel; a cuánto de los ojos queda y cuánto más abajo
 const lienzo = (an, al) => { const c = document.createElement('canvas'); c.width = an; c.height = al; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { x: c.getContext('2d'), t, m: new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }) }; };
@@ -39,7 +40,7 @@ const metros = s => s < .995 ? Math.round(s * 100) + ' cm' : s.toFixed(2).replac
 
 export class Menu {
   constructor(esc, haz) { // haz: { boton(id, n), suena(q) }
-    this.haz = haz; this.t = 0; this.abierto = false; this.e = 0; this.dedoListo = false; this.lejos = 0; this.pag = 'menu'; this.jugando = false; this.manda = 'mesa'; this.fin = this.pide = false; this.cuenta = { arbol: 6, hacha: 1 }; this.lleno = 1;
+    this.haz = haz; this.t = 0; this.abierto = false; this.e = 0; this.dedoListo = false; this.lejos = 0; this.pag = 'menu'; this.jugando = false; this.etapa = 1; this.manda = 'mesa'; this.fin = this.pide = false; this.cuenta = { arbol: 6, hacha: 1 }; this.lleno = 1;
     this.lleva = 0; this.listo = true; this.tropiezo = 0; this.reposo = 0; // cuánto lleva mostrando la palma; hay que bajarla antes de volver a abrirlo
     // ---- el círculo que se llena sobre la palma
     const c = this.c = new THREE.Group(), l = lienzo(256, 256), pinta = () => { const { x, t } = l; x.clearRect(0, 0, 256, 256); x.fillStyle = 'rgba(13,79,80,.92)'; x.beginPath(); x.arc(128, 128, 122, 0, 7); x.fill(); x.lineWidth = 23; x.strokeStyle = '#08393a'; x.beginPath(); x.arc(128, 128, 104, 0, 7); x.stroke(); letra(x, 'Menú', 128, 128, 62, CREMA); t.needsUpdate = true; }; c.visible = false; esc.add(c); c.add(new THREE.Mesh(new THREE.PlaneGeometry(.076, .076), l.m)); pinta(); this.pintaCirculo = pinta;
@@ -65,8 +66,8 @@ export class Menu {
   esta(b) { return this.pag === 'final' ? !!b.pag?.includes('final') : !b.pag || b.pag.includes(this.pag); } // ¿ese botón se ve ahora? En el aviso final solo está «Continuar»
   orden(estado) { if (estado === this.manda) return; this.manda = estado; if (this.pag === 'juego') this.pintar(); } // enciende o apaga «Mandar a ordenar»
   final(si) { if (si === this.fin) return; this.fin = this.pide = si; if (!si) this.cerrar(); } // «Etapa 1 superada»: se abre solo, frente a la persona, y no se va hasta apretar «Continuar»
-  get inicio() { return this.fin ? 'final' : this.jugando ? 'juego' : 'menu'; }
-  jugar(si) { this.jugando = si; this.cerrar(); } // la página que toca se pinta al volver a abrirlo
+  get inicio() { return this.fin ? 'final' : this.jugando ? this.etapa === 2 ? 'juego2' : 'juego' : 'menu'; }
+  jugar(si, etapa = 1) { this.jugando = si; this.etapa = etapa; this.cerrar(); } // la página que toca se pinta al volver a abrirlo
   poner(cuenta) { if (Object.keys(cuenta).every(k => cuenta[k] === this.cuenta[k])) return; this.cuenta = { ...cuenta }; this.pintar(); }
   abrir(ojos, mira) { // frente a ti, un poco más abajo que tus ojos; ahí se queda aunque te muevas
     this.irA(this.inicio); const d = w.copy(mira).setY(0); if (d.lengthSq() < .001) d.set(0, 0, -1); d.normalize(); this.p.position.copy(ojos).addScaledVector(d, LEJOS); this.p.position.y -= BAJO; this.p.lookAt(ojos); this.abierto = true; this.lejos = 0; this.dedoListo = false; this.hundido = null; this.haz.suena('abrir');

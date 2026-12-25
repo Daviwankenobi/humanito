@@ -16,7 +16,7 @@ export class Orden {
   partir() { this.fase = 'nada'; this.suyas.clear(); this.cupo = null; this.fallos = this.ofrece = 0; this.menu.final(false); this.letrero(); } // al comenzar y al salir
   letrero(frase) { if (this.frase === frase) return; this.frase = frase; this.utiles.letrero.userData.escribir(frase); }
   // ---- la orden. REGLA DE DAVID: solo con la tablet en la mesa y antes de que él la tome. Vale para cualquier forma de darla (el botón, la voz): todas pasan por mandar()
-  get puede() { const c = this.tablet.cosa; return this.mesa.hay && this.mesa.g >= 1 && this.fase === 'nada' && !!c && this.tablet.libre(c); }
+  get puede() { const c = this.tablet.cosa; return this.utiles.etapa === 1 && this.mesa.hay && this.mesa.g >= 1 && this.fase === 'nada' && !!c && this.tablet.libre(c); }
   get estado() { return this.puede ? 'si' : this.manda ? 'ya' : this.hecha ? 'fin' : 'mesa'; } // cómo se ve el botón
   mandar() {
     if (!this.puede) return false; const { vida, rabia, utiles } = this; vida.cancelar(); if (rabia.activa) rabia.apagar(); // con rabia también obedece: se calma y va
@@ -24,7 +24,7 @@ export class Orden {
     this.fase = 'suya'; this.suyas.clear(); this.fallos = 0; this.aparte = false; vida.piensa = .3; vida.decir('corazon', 1.6); this.suena('comenzar'); return true;
   }
   superada() { if (this.fase !== 'recibe') return; this.fase = 'final'; this.suena('etapa'); this.menu.final(true); }
-  continuar() { if (this.fase !== 'final') return; this.fase = 'hecha'; this.menu.final(false); } // aquí parte la etapa 2, cuando David la defina. Por ahora solo se cierra el aviso
+  continuar() { if (this.fase !== 'final') return; this.fase = 'hecha'; this.menu.final(false); this.sigue2?.(); } // aquí parte la etapa 2 (consulta.segunda)
   // ---- qué hace ahora
   antojo() {
     const { yo, mesa, tablet } = this; if (!mesa.hay || mesa.llevada || yo.asiento) return null; if (yo.raiz.y - mesa.y > .3 && mesa.falta(yo.raiz.x, yo.raiz.z) < .1) { mesa.apartar(); return null; } if (!mesa.suelo) return null; let g = null; const c = tablet.cosa;
@@ -75,7 +75,7 @@ export class Orden {
   }
   // ---- cada cuadro
   cuadro(dt) {
-    const { mesa, vida, menu, tablet } = this; menu.orden(this.estado); if (!mesa.hay) return; this.ofrece = tablet.cosa?.en === 'tuya' ? this.ofrece + dt : 0;
+    const { mesa, vida, menu, tablet } = this; menu.orden(this.estado); if (!mesa.hay || this.utiles.etapa !== 1) return; this.ofrece = tablet.cosa?.en === 'tuya' ? this.ofrece + dt : 0;
     for (const c of this.suyas) if (c.guardada || c.entra && !c.entra.no) { this.suyas.delete(c); if (this.cupo) this.cupo[this.utiles.lugar[c.id].n]--; } // cuenta lo que él llevó, aunque se le haya caído adentro
     if (this.fase === 'suya' && !vida.tarea && !(this.cupo?.mochila > 0 || this.cupo?.caja > 0)) this.fase = 'persona';
     if (this.fase === 'persona' && this.todo) { this.fase = 'listo'; this.letrero(PIDE); this.suena('feliz'); } else if (this.fase === 'listo' && !this.todo) { this.fase = 'persona'; this.letrero(); } // sacó algo otra vez

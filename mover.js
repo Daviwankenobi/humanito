@@ -1,6 +1,6 @@
 // Mover cosas grandes con la mano durante el juego: la caja y la mochila siempre (con lo que tienen adentro) y la mesa solo después de apretar «Mover mesa» en el menú. Todo en "alturas de humanito".
 import * as THREE from 'three';
-import { G } from './cuerpo.js'; import { MESA, LETRERO } from './escuela.js';
+import { G } from './cuerpo.js'; import { MESA, LETRERO } from './escuela.js'; import { PUESTO } from './utiles.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), HX = MESA.ancho / 2, HZ = MESA.fondo / 2, corto = a => Math.atan2(Math.sin(a), Math.cos(a));
 const guino = (q, q0) => { const r = q.clone().multiply(q0.clone().invert()); return corto(2 * Math.atan2(r.y, r.w)); }; // cuánto giró la mano hacia los lados; inclinarla no cuenta
 const SUELTA = 4, ESPERA = 25; // segundos que sigue lista para moverse: después de soltarla, y si nadie la toma
@@ -25,7 +25,7 @@ export class Mover {
     const { mesa, utiles } = this; if (!mesa.hay || mesa.g < 1) return null; let k = null; const prueba = (q, x, z, giro, y, [x0, x1], [y0, y1], [z0, z1]) => {
       const c = Math.cos(giro), s = Math.sin(giro), px = o.x - x, pz = o.z - z, O = [px * c - pz * s, o.y - y, px * s + pz * c], D = [d.x * c - d.z * s, d.y, d.x * s + d.z * c]; let t0 = 0, t1 = max, eje = -1; for (const [i, lo, hi] of [[0, x0, x1], [1, y0, y1], [2, z0, z1]]) { if (Math.abs(D[i]) < 1e-6) { if (O[i] < lo || O[i] > hi) return; continue; } let u = (lo - O[i]) / D[i], v = (hi - O[i]) / D[i]; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; eje = i; } t1 = Math.min(t1, v); if (t0 > t1) return; }
       if (eje >= 0 && (!k || t0 < k.t)) k = { q, t: t0, arriba: eje === 1 }; };
-    if (this.activo && !mesa.llevada) prueba('mesa', mesa.x, mesa.z, mesa.giro, mesa.y, [-HX, HX], [0, LETRERO.abajo + LETRERO.alto], [-HZ - mesa.h.atras, HZ]);
+    if (this.activo && !mesa.llevada) prueba('mesa', mesa.x, mesa.z, mesa.giro, mesa.y, [-HX, HX], [0, utiles.letrero.visible ? LETRERO.abajo + LETRERO.alto : MESA.alto], [-HZ - (utiles.letrero.visible ? mesa.h.atras : 0), HZ]);
     if (!k) for (const n in utiles.guarda) { const g = utiles.guarda[n], p = utiles.mundo(g); if (!g.llevada) prueba(n, p.x, p.z, p.giro, p.y, [-g.hx, g.hx], [0, g.alto], [g.dz - g.hz, g.dz + g.hz]); }
     if (k) { const h = this.mundo.castRay(new this.R.Ray(o, d), k.t, true, undefined, G.rayoCuarto, undefined, mesa.cuerpo ?? undefined); if (h && h.timeOfImpact < k.t - .1) return null; } return k; // detrás de una pared no
   }
@@ -33,7 +33,7 @@ export class Mover {
   tomar(q, p, giro, lejos = false) {
     const { mesa, utiles } = this, g = q === 'mesa' ? null : utiles.guarda[q], en = g ? utiles.mundo(g) : Object.assign(V(mesa.x, mesa.y, mesa.z), { giro: mesa.giro }); if (g?.llevada || !g && mesa.llevada) return null;
     const m = { q, g, viva: true, lejos, p: p.clone(), giro0: giro.clone(), va: 0, des: V().copy(en).sub(p), g0: en.giro, y0: p.y, bien: { x: en.x, y: en.y, z: en.z, giro: en.giro }, llevar: (p, giro) => { m.p.copy(p); m.va = guino(giro, m.giro0); }, soltar: ya => this.soltar(m, ya) }; m.ahora = { ...m.bien }; this.mangos.add(m); this.suena('bote', 3);
-    if (g) { g.llevada = true; for (const c of g.col) c.setEnabled(false); return m; }
+    if (g) { g.llevada = true; g.puesta = false; for (const c of g.col) c.setEnabled(false); return m; }
     this.avisar(null); mesa.llevada = true; mesa.vida.cancelar(); if (mesa.yo.raiz.y > mesa.y + .2 && mesa.falta(mesa.yo.raiz.x, mesa.yo.raiz.z) < .1) mesa.apartar(1, true); m.L = utiles.tomar(); for (const [c, u] of m.L) if (u) c.b.setEnabled(false); mesa.cuerpo.setEnabled(false); return m; // lo que tiene encima va quieto, pegado a ella
   }
   piso(x, y, z) { const h = this.mundo.castRayAndGetNormal(new this.R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 12, true, undefined, G.rayoCuarto, undefined, this.mesa.cuerpo ?? undefined); return h && h.normal.y > .9 ? y - h.timeOfImpact : null; }
@@ -49,7 +49,7 @@ export class Mover {
     const { mesa, utiles } = this, { g } = m, c = Math.cos(q.giro), s = Math.sin(q.giro), en = (x, z) => [q.x + x * c + z * s, q.z + z * c - x * s];
     for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const [x, z] = en(a * g.hx, b * g.hz + g.dz), h = mesa.piso(x, q.y + .25, z); if (h === null || Math.abs(h - q.y) > .05 || !mesa.dentro(x, z)) return false; for (const o of Object.values(utiles.guarda)) { if (o === g) continue; const [u, w] = utiles.en(o, ...mesa.local(x, z)); if (Math.abs(q.y - mesa.y - o.y) < .4 && Math.abs(u) < o.hx + .02 && Math.abs(w - o.dz) < o.hz + .02) return false; } }
     for (const o of Object.values(utiles.guarda)) if (o !== g && Math.abs(q.y - mesa.y - o.y) < .4) { const w = utiles.mundo(o); if (Math.hypot(w.x - q.x, w.z - q.z) < Math.min(g.hx, g.hz) + Math.min(o.hx, o.hz)) return false; }
-    if (Math.abs(q.y - mesa.y) < .4 && mesa.pisa(g, q, { a0: -HX, a1: HX, b0: -HZ - mesa.h.atras - .08, b1: HZ })) return false; const [x, z] = en(0, g.dz), yo = mesa.yo; if (yo.estado !== 'tomado' && Math.abs(yo.raiz.y - q.y) < .5 && Math.hypot(yo.raiz.x - x, yo.raiz.z - z) < Math.hypot(g.hx, g.hz) * .8 + .14) return false;
+    if (Math.abs(q.y - mesa.y) < .4 && mesa.pisa(g, q, { a0: -HX, a1: HX, b0: -HZ - utiles.tras2, b1: HZ })) return false; const [x, z] = en(0, g.dz), yo = mesa.yo; if (yo.estado !== 'tomado' && Math.abs(yo.raiz.y - q.y) < .5 && Math.hypot(yo.raiz.x - x, yo.raiz.z - z) < Math.hypot(g.hx, g.hz) * .8 + .14) return false;
     return !this.mundo.intersectionWithShape({ x, y: q.y + .05 + g.alto / 2, z }, { x: 0, y: Math.sin(q.giro / 2), z: 0, w: Math.cos(q.giro / 2) }, new this.R.Cuboid(g.hx, g.alto / 2, g.hz), undefined, G.rayoCuarto, undefined, mesa.cuerpo ?? undefined);
   }
   llevarGuarda(m, dt) {
@@ -57,11 +57,14 @@ export class Mover {
     if (s !== null) { const q = { x: a.x, y: s, z: a.z, giro: a.giro }; if (this.cabe(m, q) && this.pasa(m.bien, q)) m.bien = q; } utiles.llevar(m.g, a.x, a.y, a.z, a.giro);
   }
   soltar(m, ya) {
-    if (!m.viva) return; m.viva = false; if (m.g) { if (ya) return this.dejar(m); m.cae = 0; m.de = { ...m.ahora }; return; } // baja sola hasta el último lugar donde cabe
+    if (!m.viva) return; m.viva = false; if (m.g) { this.encajar(m); if (ya) return this.dejar(m); m.cae = 0; m.de = { ...m.ahora }; return; } // baja sola hasta el último lugar donde cabe
     this.mangos.delete(m); const { mesa } = this; mesa.llevada = false; mesa.movida = true; for (const [c, u] of m.L) if (u && c.en === 'mundo') { c.b.setEnabled(true); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); } if (!mesa.hay) return; this.rehacer(); this.queda = SUELTA; this.suena('bote', 4);
     if (mesa.yo.estado !== 'tomado' && Math.abs(mesa.yo.raiz.y - mesa.y) < .3 && mesa.falta(mesa.yo.raiz.x, mesa.yo.raiz.z) < .1) mesa.apartar(1, true); // quedó encima de él: pasa al lado
   }
-  dejar(m) { this.mangos.delete(m); const { g, bien: b } = m, { mesa, utiles } = this; g.llevada = false; if (!mesa.hay) return; g.suelta = true; utiles.llevar(g, b.x, b.y, b.z, b.giro); this.rehacer(); this.suena('bote', 4); }
+  encajar(m) { // la silla soltada sobre su círculo, o cerca, queda sola en su lugar y derecha: detrás de la mesa, frente al cuaderno
+    const { mesa, utiles } = this; if (m.g !== utiles.guarda.silla || !utiles.enPuesto(m.g)) return; const p = mesa.punto(PUESTO.a, PUESTO.b), q = { x: p.x, y: mesa.y, z: p.z, giro: mesa.giro + PUESTO.giro }; if (this.cabe(m, q)) { m.bien = q; m.encaja = true; }
+  }
+  dejar(m) { this.mangos.delete(m); const { g, bien: b } = m, { mesa, utiles } = this; g.llevada = false; if (!mesa.hay) return; g.puesta = !!m.encaja; g.suelta = !g.puesta; /* en su lugar va con la mesa, como la mochila al comienzo */ if (g.puesta) { Object.assign(g, PUESTO, { y: 0 }); utiles.colocar(g); } else utiles.llevar(g, b.x, b.y, b.z, b.giro); this.rehacer(); this.suena('bote', 4); }
   rehacer() { const { mesa } = this; this.utiles.bordes(); mesa.soltar(); mesa.armar(); mesa.colocar(); } // los choques, en su lugar nuevo
   cuadro(dt) {
     this.t += dt; const { mesa } = this; if (!mesa.hay) { if (this.activo || this.mangos.size) this.terminar(); return; }

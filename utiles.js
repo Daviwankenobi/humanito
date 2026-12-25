@@ -1,37 +1,47 @@
 // Lo que acompaña a la mesa en el juego: el letrero atrás, la mochila y la caja de juguetes a los lados, y las cosas desordenadas que se toman con la mano. Todo en "alturas de humanito".
 import * as THREE from 'three';
-import { MESA, MOCHILA, LETRERO, letrero, mochila } from './escuela.js'; import { CAJA, caja, DESORDEN, ORDEN_CAJA, ORDEN_MOCHILA } from './objetos.js';
+import { MESA, MOCHILA, LETRERO, SILLA, ABIERTO, letrero, mochila, silla, cuadernoAbierto } from './escuela.js'; import { CAJA, caja, DESORDEN, ORDEN_CAJA, ORDEN_MOCHILA } from './objetos.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), ARRIBA = V(0, 1, 0), HX = MESA.ancho / 2, HZ = MESA.fondo / 2;
 const PIE = .16; // PIE: lo que ocupa el letrero hacia atrás, con lugar para que el pelo no lo atraviese
 // a, b y giro en la mesa (ver mesa.punto): su lugar de siempre y, si ahí no cabe, los otros
-const LUGARES = { mochila: [[.97, .09, -.3], [-.97, .09, .3], [.9, .8, -.5], [-.9, .8, .5]], caja: [[-1, .11, .15], [1, .11, -.15], [-.9, .84, .3], [.9, .84, -.3], [0, .84, 0]] };
+const LUGARES = { mochila: [[.97, .09, -.3], [-.97, .09, .3], [.9, .8, -.5], [-.9, .8, .5]], caja: [[-1, .11, .15], [1, .11, -.15], [-.9, .84, .3], [.9, .84, -.3], [0, .84, 0]], silla: [[-.98, -.02, .45], [.98, -.02, -.45], [-.9, .8, .5], [.9, .8, -.5], [0, .84, 0]] };
 const SIN_EL = (32 << 16) | 8 | 16 | 32; // choca con las cosas y las manos, no con él
-const LADO = { mochila: 1.2, caja: 1.34 }, huella = (lado, atras) => ({ a0: lado > HX ? -LADO.caja : -lado, a1: lado, b0: -HZ - atras - PIE, b1: HZ, lado, atras });
+// etapa 2 (hacer la tarea): quedan la tablet y un lápiz, guardado en la mochila; a, b y giro son su lugar en la mesa, lejos del cuaderno abierto
+const TAREA = { tablet: { a: .42, b: .1, giro: -.15 }, lapiz4: { a: -.42, b: -.02, giro: .3, guardado: 'mochila' } }, CUADERNO = { a: 0, b: -.18 }; // el cuaderno va hacia el lado de la silla y mirando para allá
+export const PUESTO = { a: 0, b: -.5, giro: 0 }; // etapa 2: dónde va la silla, detrás de la mesa y frente al cuaderno; así él queda de cara a la persona
+const LADO = { mochila: 1.2, caja: 1.34, silla: 1.2 }, huella = (lado, atras, otro = 'caja') => ({ a0: lado > HX ? -LADO[otro] : -lado, a1: lado, b0: -HZ - atras - PIE, b1: HZ, lado, atras });
 
 export class Utiles {
   constructor({ R, vida, mesa, suena }) {
     Object.assign(this, { R, vida, mesa, suena, cosas: [], cola: [], espera: 0, revisa: 0, van: null });
-    this.huellas = [{ h: huella(LADO.mochila, LETRERO.atras), aires: [.35, 0] }, { h: huella(LADO.mochila, .14), aires: [.12, 0] }, { h: huella(HX, .14), aires: [.12, 0] }]; // de la más holgada a la más apretada
-    this.letrero = letrero(); this.guarda = { mochila: { m: mochila(), a: 0, b: 0, y: 0, giro: 0, hx: MOCHILA.ancho / 2, hz: MOCHILA.fondo / 2, dz: .028, alto: .366, pared: .01, col: [] }, caja: { m: caja(), a: 0, b: 0, y: 0, giro: 0, hx: CAJA.ancho / 2, hz: CAJA.fondo / 2, dz: 0, alto: CAJA.alto, pared: .01, col: [] } }; // dz: el hueco de la mochila no queda al centro del modelo, por los tirantes. y: cuánto más arriba que el piso de la mesa
-    mesa.m.add(this.letrero, this.guarda.mochila.m, this.guarda.caja.m); mesa.lleva = this; vida.vanConLaMesa = () => this.van = this.tomar();
+    const H = (lado, atras, aire, otro) => ({ h: huella(lado, atras, otro), aires: [aire, 0] }); this.etapas = { 1: { huellas: [H(LADO.mochila, LETRERO.atras, .35), H(LADO.mochila, .14, .12), H(HX, .14, .12)] }, 2: { huellas: [H(LADO.mochila, .29, .35, 'silla'), H(LADO.mochila, .15, .12, 'silla'), H(HX, .15, .12, 'silla')] } }; // de la más holgada a la más apretada. En la etapa 2 no hay letrero, pero atrás queda el lugar para la silla
+    this.letrero = letrero(); this.cuaderno = cuadernoAbierto(); this.cuaderno.position.set(CUADERNO.a, MESA.alto, CUADERNO.b); this.cuaderno.rotation.y = Math.PI; const si = silla(), [sx, sy, sz] = si.userData.medio; this.grandes = { mochila: { m: mochila(), a: 0, b: 0, y: 0, giro: 0, hx: MOCHILA.ancho / 2, hz: MOCHILA.fondo / 2, dz: .028, alto: .366, pared: .01, col: [] }, caja: { m: caja(), a: 0, b: 0, y: 0, giro: 0, hx: CAJA.ancho / 2, hz: CAJA.fondo / 2, dz: 0, alto: CAJA.alto, pared: .01, col: [] }, silla: { m: si, a: 0, b: 0, y: 0, giro: 0, hx: sx, hz: sz, dz: 0, alto: sy * 2, firme: true, col: [] } }; // firme: no se guarda nada adentro. dz: el hueco de la mochila no queda al centro del modelo, por los tirantes. y: cuánto más arriba que el piso de la mesa
+    mesa.m.add(this.letrero, this.cuaderno, ...Object.values(this.grandes).map(g => g.m)); mesa.lleva = this; vida.vanConLaMesa = () => this.van = this.tomar();
     this.moldes = DESORDEN.map(d => { const m = d.hacer(), [x, y, z] = m.userData.medio, g = new THREE.Group(), pantalla = m.userData.pantalla; m.geometry.translate(0, -y, 0); g.userData.propio = true; if (pantalla) { pantalla.position.y -= y; g.add(pantalla); g.userData.pantalla = pantalla; } return { ...d, m: g, malla: m, medio: [x, y, z] }; }); // se hacen una sola vez y se reusan en cada juego
     // todas se dibujan de una sola vez: en el visor manda el procesador, y cada dibujo cuesta
     const l = this.lote = new THREE.BatchedMesh(this.moldes.length, this.moldes.reduce((s, d) => s + d.malla.geometry.attributes.position.count, 0), 0, this.moldes[0].malla.material.clone()); l.castShadow = l.receiveShadow = true; l.frustumCulled = l.perObjectFrustumCulled = l.sortObjects = false; for (const d of this.moldes) { d.n = l.addInstance(l.addGeometry(d.malla.geometry)); l.setVisibleAt(d.n, false); } l.visible = false; vida.capa.add(l);
     // el lugar propio de cada cosa guardada, desde el centro del piso de la caja o de la mochila
-    this.lugar = {}; for (const [n, O] of [['caja', ORDEN_CAJA], ['mochila', ORDEN_MOCHILA]]) for (const id in O) { const { p, r } = O[id], d = this.moldes.find(d => d.id === id); this.lugar[id] = { n, p: V(p[0], p[1] + (n === 'caja' ? d.medio[1] : 0), p[2] + this.guarda[n].dz), q: Q().setFromEuler(new THREE.Euler(...r)) }; }
+    this.lugar = {}; for (const [n, O] of [['caja', ORDEN_CAJA], ['mochila', ORDEN_MOCHILA]]) for (const id in O) { const { p, r } = O[id], d = this.moldes.find(d => d.id === id); this.lugar[id] = { n, p: V(p[0], p[1] + (n === 'caja' ? d.medio[1] : 0), p[2] + this.grandes[n].dz), q: Q().setFromEuler(new THREE.Euler(...r)) }; }
     this.alto = Object.fromEntries(this.moldes.map(d => [d.id, d.medio[1] * 2]));
+    this.etapas[1].moldes = this.moldes; this.etapas[2].moldes = this.moldes.filter(d => d.id in TAREA).map(d => ({ ...d, sobre: undefined, ...TAREA[d.id] })); this.etapas[1].grandes = ['mochila', 'caja']; this.etapas[2].grandes = ['mochila', 'silla'];
+    this.ponerEtapa(1);
   }
+  ponerEtapa(n) { // qué acompaña a la mesa: 1, ordenar (letrero, mochila, caja y todas las cosas); 2, la tarea (cuaderno abierto, silla, y la mochila con el lápiz)
+    this.quitar(); this.etapa = n; const E = this.etapas[n]; this.huellas = E.huellas; this.moldes = E.moldes; this.guarda = Object.fromEntries(E.grandes.map(k => [k, this.grandes[k]])); for (const k in this.grandes) { this.grandes[k].m.visible = k in this.guarda; this.grandes[k].suelta = this.grandes[k].puesta = false; } this.letrero.visible = n === 1; this.cuaderno.visible = n === 2;
+  }
+  get tras2() { return this.letrero.visible ? this.mesa.h.atras + .08 : 0; } // cuánto lugar toma lo que hay detrás de la mesa
   // ---- dónde va cada cosa grande, según el lugar de la mesa
   lugares(k = 1) { // null: no caben
-    if (this.mesa.h.lado > HX) return { mochila: LUGARES.mochila[0], caja: LUGARES.caja[0] }; // ya se midió con todo a su alrededor
-    for (const m of LUGARES.mochila) { if (!this.hueco(this.guarda.mochila, m, k)) continue; const c = LUGARES.caja.find(c => Math.hypot(c[0] - m[0], c[1] - m[1]) > .62 && this.hueco(this.guarda.caja, c, k)); if (c) return { mochila: m, caja: c }; } return null;
+    const otra = this.guarda.caja ? 'caja' : 'silla'; if (this.mesa.h.lado > HX) return { mochila: LUGARES.mochila[0], [otra]: LUGARES[otra][0] }; // ya se midió con todo a su alrededor
+    for (const m of LUGARES.mochila) { if (!this.hueco(this.guarda.mochila, m, k)) continue; const c = LUGARES[otra].find(c => Math.hypot(c[0] - m[0], c[1] - m[1]) > .62 && this.hueco(this.guarda[otra], c, k)); if (c) return { mochila: m, [otra]: c }; } return null;
   }
   acomodar(k = 1) { // todo a su lugar de siempre, al lado de la mesa
     const L = this.lugares(k); this.letrero.position.set(0, 0, -HZ - this.mesa.h.atras);
-    for (const n in this.guarda) { const g = this.guarda[n], [a, b, giro] = L[n]; Object.assign(g, { a, b, giro, y: 0, suelta: false }); this.colocar(g); } this.bordes();
+    for (const n in this.guarda) { const g = this.guarda[n], [a, b, giro] = g.puesta ? [PUESTO.a, PUESTO.b, PUESTO.giro] : L[n]; Object.assign(g, { a, b, giro, y: 0, suelta: false }); this.colocar(g); } this.bordes();
   }
   colocar(g) { g.m.position.set(g.a, g.y, g.b); g.m.rotation.y = g.giro; }
-  bordes() { const h = { ...this.mesa.h, a0: -HX, a1: HX }; for (const n in this.guarda) { const g = this.guarda[n]; if (g.suelta || g.b >= HZ) continue; if (g.a > 0) h.a1 = LADO[n]; else h.a0 = -LADO[n]; } this.mesa.h = h; } // él rodea también lo que quedó a los lados
+  bordes() { const h = { ...this.mesa.h, a0: -HX, a1: HX }; for (const n in this.guarda) { const g = this.guarda[n]; if (g.suelta || g.puesta || g.b >= HZ) continue; if (g.a > 0) h.a1 = LADO[n]; else h.a0 = -LADO[n]; } this.mesa.h = h; } // él rodea también lo que quedó a los lados
+  enPuesto(g) { return Math.hypot(g.a - PUESTO.a, g.b - PUESTO.b) < .34; } // la silla está sobre su círculo, o casi
   // las que la persona dejó en otra parte: dónde están en el cuarto, para que él las rodee y para que no se muevan con la mesa
   sueltas() { return Object.values(this.guarda).filter(g => g.suelta); }
   circulos() { const { mesa } = this; return mesa.hay ? this.sueltas().filter(g => !g.llevada && !g.arrima).map(g => { const p = this.mundo(g); return (g.circulo = Object.assign(g.circulo ?? {}, { x: p.x, y: p.y, z: p.z, r: Math.hypot(g.hx, g.hz) * .85 })); }) : []; }
@@ -44,8 +54,8 @@ export class Utiles {
   }
   armar(cuerpo, grupo) { // son firmes, como la mesa. La mochila y la caja son huecas: lo que cae adentro se queda adentro
     const { R, mesa } = this, pieza = (a, h, f, x, y, z, q = Q()) => mesa.mundo.createCollider(R.ColliderDesc.cuboid(a, h, f).setTranslation(x, y, z).setRotation(q).setFriction(1).setCollisionGroups(grupo), cuerpo);
-    const { ancho, alto, abajo, inclina } = LETRERO, z0 = this.letrero.position.z; this.grupo = grupo; this.firme = true; this.tablero = [pieza(ancho / 2, alto / 2, .02, 0, abajo + alto / 2, z0, Q().setFromAxisAngle(V(1, 0, 0), -inclina)), ...[-1, 1].map(s => pieza(.028, abajo / 2, .028, s * (ancho / 2 - .2), abajo / 2, z0 - .052))];
-    for (const n in this.guarda) { const g = this.guarda[n], { a, b, y: y0, dz, giro, hx, hz, alto, pared: w } = g, col = [], q = Q().setFromAxisAngle(ARRIBA, giro), en = (x, y, z, ...m) => { const p = V(x, y, z + dz).applyQuaternion(q), c = pieza(...m, p.x + a, p.y + y0, p.z + b, q); if (g.llevada) c.setEnabled(false); col.push(c); }; en(0, .014, 0, hx, .014, hz); for (const s of [-1, 1]) { en(s * (hx - w), alto / 2, 0, w, alto / 2, hz); en(0, alto / 2, s * (hz - w), hx, alto / 2, w); } g.col = col; }
+    const { ancho, alto, abajo, inclina } = LETRERO, z0 = this.letrero.position.z; this.grupo = grupo; this.firme = true; this.tablero = !this.letrero.visible ? [] : [pieza(ancho / 2, alto / 2, .02, 0, abajo + alto / 2, z0, Q().setFromAxisAngle(V(1, 0, 0), -inclina)), ...[-1, 1].map(s => pieza(.028, abajo / 2, .028, s * (ancho / 2 - .2), abajo / 2, z0 - .052))]; if (this.cuaderno.visible) pieza(ABIERTO.ancho / 2, ABIERTO.alto / 2, ABIERTO.fondo / 2, CUADERNO.a, MESA.alto + ABIERTO.alto / 2, CUADERNO.b);
+    for (const n in this.guarda) { const g = this.guarda[n], { a, b, y: y0, dz, giro, hx, hz, alto, pared: w } = g, col = [], q = Q().setFromAxisAngle(ARRIBA, giro), en = (x, y, z, ...m) => { const p = V(x, y, z + dz).applyQuaternion(q), c = pieza(...m, p.x + a, p.y + y0, p.z + b, q); if (g.llevada) c.setEnabled(false); col.push(c); }; g.col = col; if (g.firme) { const s = SILLA.asiento / 2; en(0, s, 0, hx, s, hz); en(0, (alto + s * 2) / 2, -hz + .025, hx, alto / 2 - s, .025); continue; } en(0, .014, 0, hx, .014, hz); for (const s of [-1, 1]) { en(s * (hx - w), alto / 2, 0, w, alto / 2, hz); en(0, alto / 2, s * (hz - w), hx, alto / 2, w); } }
   }
   // ---- las cosas sueltas
   sacar() { this.quitar(); this.cola = [...this.moldes]; this.espera = 0; } // aparecen de a una cuando la mesa ya está puesta
@@ -53,11 +63,11 @@ export class Utiles {
   dibujar() { const { lote: l } = this; for (const c of this.cosas) { const { position: p, quaternion: q, scale: s } = c.m, u = c.vista ??= { p: V(), q: Q(), s: 0 }; if (u.p.equals(p) && u.q.equals(q) && u.s === s.x) continue; if (!u.s) { l.setVisibleAt(c.molde.n, true); l.visible = true; } u.p.copy(p); u.q.copy(q); u.s = s.x; c.m.updateMatrix(); l.setMatrixAt(c.molde.n, c.m.matrix); } } // solo se toca lo que se movió
   sitio(d) { return this.mesa.punto(d.a, d.b).add(V(0, d.medio[1] + (d.sobre ? this.alto[d.sobre] : 0) + .012, 0)); }
   crear(d) {
-    const { R, vida, mesa } = this, c = vida.crear('util', this.sitio(d), 'mundo', { m: d.m, caja: d.medio, duerme: true, col: [R.ColliderDesc.cuboid(...d.medio)], perdida: () => this.volver(c) }); Object.assign(c, { id: d.id, clase: d.tipo, molde: d, fuera: 0 }); c.rot.setFromAxisAngle(ARRIBA, mesa.giro + d.giro); c.b.setRotation(c.rot, true); this.cosas.push(c); return c;
+    const { R, vida, mesa } = this, c = vida.crear('util', this.sitio(d), 'mundo', { m: d.m, caja: d.medio, duerme: true, col: [R.ColliderDesc.cuboid(...d.medio)], perdida: () => this.volver(c) }); Object.assign(c, { id: d.id, clase: d.tipo, molde: d, fuera: 0 }); c.rot.setFromAxisAngle(ARRIBA, mesa.giro + d.giro); c.b.setRotation(c.rot, true); this.cosas.push(c); if (d.guardado) { c.guardada = d.guardado; c.b.setEnabled(false); const { p, q } = this.destino(c); this.pon(c, p, q); } return c;
   }
   volver(c) { if (c.guardada || c.entra) this.sacarla(c); const p = this.sitio(c.molde); p.y += .12; c.rot.setFromAxisAngle(ARRIBA, this.mesa.giro + c.molde.giro); c.pos.copy(p); c.b.setTranslation(p, true); c.b.setRotation(c.rot, true); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); c.fuera = 0; c.escala = .01; } // se perdió: reaparece en la mesa
   donde(c) { // en qué está: 'mesa', 'mochila', 'caja', 'mano' o nada (el piso u otra parte)
-    const { mesa } = this; if (c.en !== 'mundo') return c.en === 'tuya' ? 'mano' : null; if (c.guardada) return c.guardada; for (const n in this.guarda) if (this.sobre(c, this.guarda[n])) return n; return this.enMesa(c) ? 'mesa' : null;
+    const { mesa } = this; if (c.en !== 'mundo') return c.en === 'tuya' ? 'mano' : null; if (c.guardada) return c.guardada; for (const n in this.guarda) if (!this.guarda[n].firme && this.sobre(c, this.guarda[n])) return n; return this.enMesa(c) ? 'mesa' : null;
   }
   enMesa(c) { const { mesa } = this, [a, b] = mesa.local(c.pos.x, c.pos.z), y = c.pos.y - mesa.y; return Math.abs(a) < HX + .02 && Math.abs(b) < HZ + .02 && y > MESA.alto - .02 && y < MESA.alto + .5; }
   sobre(c, g, m = 0, alto = .12) { const { mesa } = this, [x, z] = this.en(g, ...mesa.local(c.pos.x, c.pos.z)), y = c.pos.y - mesa.y - g.y; return Math.abs(x) < g.hx + m && Math.abs(z - g.dz) < g.hz + m && y > -.02 && y < g.alto + alto; } // dentro de la caja o la mochila, o encima; m: cuánto alrededor
@@ -87,7 +97,7 @@ export class Utiles {
         if (k === 1) { const l = c.entra.no ? null : this.lugar[c.id]; c.entra = null; if (l) c.guardada = l.n; else { this.sacarla(c); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); } this.suena('bote', 2.5); } continue;
       }
       const recien = (c.recien = Math.max(0, (c.recien ?? 0) - dt)) > 0, v = c.b.linvel(); if (this.enMesa(c)) { c.afuera = 0; continue; } if (c.id === 'tablet' && (c.afuera = (c.afuera ?? 0) + dt) > .5) { c.afuera = 0; this.guardar(c, true); continue; } /* regla de David (24/12): la tablet, soltada en cualquier parte, vuelve sola a la mesa */ const suya = this.lugar[c.id]?.n, quieta = Math.hypot(v.x, v.y, v.z) < 2, en = (g, m) => recien ? this.sobre(c, g, m, .5) : quieta && this.sobre(c, g);
-      if (Object.entries(this.guarda).some(([n, g]) => n !== suya && en(g, .03))) this.guardar(c, true); else if (suya && en(this.guarda[suya], .13)) this.guardar(c); // en la que no es, solo si cae adentro; al lado, se queda en el piso
+      if (Object.entries(this.guarda).some(([n, g]) => n !== suya && !g.firme && en(g, .03))) this.guardar(c, true); else if (this.guarda[suya] && en(this.guarda[suya], .13)) this.guardar(c); // en la que no es, solo si cae adentro; al lado, se queda en el piso
     }
   }
   // ---- cada cuadro

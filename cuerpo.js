@@ -37,7 +37,7 @@ const deVector = (v, o) => { const a = v.length(); return a < 1e-7 ? o.identity(
 const inercia = (b, e) => { const m = b.effectiveWorldInvInertia(); return e.x * (m.m11 * e.x + 2 * m.m12 * e.y + 2 * m.m13 * e.z) + e.y * (m.m22 * e.y + 2 * m.m23 * e.z) + e.z * m.m33 * e.z; };
 const v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), q1 = Q(), q2 = Q(), q3 = Q(), q4 = Q(), e1 = new THREE.Euler();
 
-// sentado en el suelo con las piernas cruzadas y la tablet en las manos: la pose que aprobó David (fase1-entrega2-imagen.png). [x, y, z, w] de cada hueso
+// sentado en el suelo con las piernas cruzadas y la tablet en las manos: la pose que aprobó David (imagenes/etapa-1/fase1-entrega2-imagen.png). [x, y, z, w] de cada hueso
 const ASIENTO = { y: .075, h: { cadera: [-.05, 0, 0, .9988], cintura: [.0899, 0, 0, .996], pecho: [.06, 0, 0, .9982], cuello: [.025, 0, 0, .9997], cabeza: [.1494, 0, 0, .9888], brazoI: [-.4485, .1977, -.139, .8605], antebrazoI: [-.1956, -.4563, -.4291, .7546], manoI: [.2645, .199, -.0827, -.94], dedosI: [.0799, .0333, -.3303, .9399], brazoD: [-.4485, -.1977, .139, .8605], antebrazoD: [-.1956, .4563, .4291, .7546], manoD: [.2645, -.199, .0827, -.94], dedosD: [-.0799, .0333, -.3303, -.9399], musloI: [.7371, -.5564, .2668, -.2754], piernaI: [-.8645, -.0344, -.0114, -.5013], pieI: [.2648, -.5377, .6915, .4032], musloD: [.738, .5963, -.2787, -.1485], piernaD: [-.9718, .0387, .0053, -.2326], pieD: [.2611, .3437, -.7859, .4428] } };
 
 export class Humanito {

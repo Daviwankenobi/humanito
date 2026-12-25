@@ -14,16 +14,23 @@ export class Tablet {
   get cosa() { return this.utiles.cosas.find(c => c.id === 'tablet'); }
   get jugando() { return !!this.yo.asiento; }
   libre(c) { return c.en === 'mundo' && !c.entra && !this.utiles.cola.length && this.utiles.donde(c) === 'mesa'; } // se puede ir a buscar
-  antojo() { if (this.orden?.manda) return this.orden.antojo(); /* le mandaron a ordenar (orden.js) */ const { mesa, yo } = this, c = this.cosa, r = this.rabia.antojo(); if (!r && this.activa && c && this.espera <= 0 && mesa.hay && this.libre(c) && !yo.asiento && yo.raiz.y - mesa.y > .3 && mesa.falta(yo.raiz.x, yo.raiz.z) < .1) { mesa.apartar(); return null; } /* está parado arriba de la mesa: desde ahí no llega, así que baja al lado */ return r ? r : this.activa && mesa.hay && c && this.espera <= 0 && mesa.suelo && this.libre(c) && !yo.asiento ? Object.assign(this.guion(c), { cierra: true }) : null; }
+  antojo() { if (this.orden?.manda) return this.orden.antojo(); /* le mandaron a ordenar (orden.js) */ const { mesa, yo } = this, c = this.cosa, r = this.rabia.antojo(); if (this.tarea?.manda) return r ?? this.tarea.antojo(); /* le mandaron a hacer la tarea (tarea.js): antes termina de pararse y transformarse */ if (!r && this.activa && c && this.espera <= 0 && mesa.hay && this.libre(c) && !yo.asiento && yo.raiz.y - mesa.y > .3 && mesa.falta(yo.raiz.x, yo.raiz.z) < .1) { mesa.apartar(); return null; } /* está parado arriba de la mesa: desde ahí no llega, así que baja al lado */ return r ? r : this.activa && mesa.hay && c && this.espera <= 0 && mesa.suelo && this.libre(c) && !yo.asiento ? Object.assign(this.guion(c), { cierra: true }) : null; }
   // ---- dónde se para a tomarla y dónde se sienta
   alBorde(c) { const [a] = this.mesa.local(c.pos.x, c.pos.z), p = this.mesa.punto(Math.max(-HX + .1, Math.min(HX - .1, a)), HZ + .15); return { x: p.x, z: p.z, giro: this.mesa.giro + Math.PI }; }
-  rincones() { // por delante de la mesa, a un costado para no taparla, donde quepa sentado y a la vista de la persona
+  rincones(B = [.72, .9, .6, 1.1]) { // B: a cuánto del borde, primero lo que más conviene; por delante de la mesa, a un costado para no taparla, donde quepa sentado y a la vista de la persona
     const { mesa, vida, utiles, yo } = this, o = mesa.persona().ojos, L = [];
-    for (const b of [.72, .9, .6, 1.1]) for (const a of [-.62, .62, -.35, .35, -.9, .9, 0]) {
+    for (const b of B) for (const a of [-.62, .62, -.35, .35, -.9, .9, 0]) {
       const p = mesa.punto(a, HZ + b).setY(mesa.y), lejosO = Math.hypot(p.x - o.x, p.z - o.z), h = mesa.piso(p.x, mesa.y + .25, p.z); if (lejosO < .75 || h === null || Math.abs(h - mesa.y) > .06 || !mesa.holgado(p.x, p.z) || mesa.oculto(p.x, p.z) || vida.estorba?.(p.x, p.z, .3)) continue;
       if (utiles.sueltas().some(g => { const m = utiles.mundo(g); return Math.hypot(m.x - p.x, m.z - p.z) < .75; }) || utiles.cosas.some(c => c.en === 'mundo' && !c.guardada && c.pos.y < mesa.y + .25 && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < .34)) continue;
-      p.costo = Math.hypot(p.x - yo.raiz.x, p.z - yo.raiz.z) * .5 + Math.abs(b - .72) + (Math.abs(a) < .5 ? .3 : 0); L.push(p);
+      p.costo = Math.hypot(p.x - yo.raiz.x, p.z - yo.raiz.z) * .5 + Math.abs(b - B[0]) + (Math.abs(a) < .5 ? .3 : 0); L.push(p);
     } return L.sort((p, q) => p.costo - q.costo);
+  }
+  lejos() { // etapa 2: se va a jugar bien lejos de la mesa, para el lado, donde quepa y la persona lo vea
+    const { mesa, vida, utiles } = this, { ojos: o, dir } = mesa.persona(), mira = Math.atan2(dir.x, dir.z), c = V(mesa.x, 0, mesa.z), L = [];
+    for (const a of [-2.2, 2.2, -1.9, 1.9, -1.6, 1.6, -1.3, 1.3]) for (const b of [0, .5, -.5, 1]) {
+      const p = mesa.punto(a * 1.02, b).setY(mesa.y), d = Math.hypot(p.x - o.x, p.z - o.z), h = mesa.piso(p.x, mesa.y + .25, p.z), g = Math.atan2(p.x - o.x, p.z - o.z) - mira; if (d < .75 || mesa.falta(p.x, p.z) < .36 || h === null || Math.abs(h - mesa.y) > .06 || !mesa.holgado(p.x, p.z) || mesa.oculto(p.x, p.z) || mesa.oculto(p.x, p.z, .2) || mesa.tapado(c, p, mesa.y) || vida.estorba?.(p.x, p.z, .3) || utiles.sueltas().some(g => { const m = utiles.mundo(g); return Math.hypot(m.x - p.x, m.z - p.z) < .75; })) continue;
+      p.costo = (2.2 - Math.abs(a)) * 1.6 + Math.abs(b) * .25 + Math.max(0, Math.abs(Math.atan2(Math.sin(g), Math.cos(g))) - .7) * 1.5 + Math.hypot(p.x - this.yo.raiz.x, p.z - this.yo.raiz.z) * .08; L.push(p);
+    } L.sort((p, q) => p.costo - q.costo); return [...L.slice(0, 2), ...this.rincones().slice(0, 2)]; // en una pieza chica, donde se pueda
   }
   // ---- cómo la lleva
   puesto() { // dónde va la tablet en sus manos
@@ -40,14 +47,14 @@ export class Tablet {
     const { vida, yo, mesa } = this; this.fase = 'va'; if (!this.rabia.activa) this.rabia.sereno(); yo.mira = c.pos; const cerca = () => mesa.falta(yo.raiz.x, yo.raiz.z) < .45 && mesa.local(yo.raiz.x, yo.raiz.z)[1] > HZ;
     let descansa = ESPERA, t = 0; try {
       if (dada) { if (!(yield* this.recibe(c))) return; } else {
-      const llego = yield* vida.ir(() => { if (!this.libre(c)) return null; mesa.arrima = cerca(); return this.alBorde(c); }, false, 14);
+      const llego = yield* vida.ir(() => { if (!this.libre(c)) return null; mesa.arrima = cerca(); return this.alBorde(c); }, false, 20);
       if (!llego) { if (this.libre(c)) { yield* vida.noLlego(c); c.imp = null; } return; }
       // estira los brazos y la toma
       const lado = s => c.pos.clone().add(V(Math.cos(yo.giro), 0, -Math.sin(yo.giro)).multiplyScalar(s * .13)).add(V(0, .015, 0)); while (t < .75) { if (!this.libre(c)) return; yo.alcanzar('I', lado(1)); yo.alcanzar('D', lado(-1)); t += yield; if (t > .4 && yo.agarre('D').distanceTo(lado(-1)) < .06) break; } }
       this.de = { p: c.pos.clone(), q: c.rot.clone() }; this.k = 0; c.sigue = dt => this.sigue(c, dt); c.quitable = true; vida.tomarla(c); this.rabia.calmar(); if (dada) this.rabia.alegrar(); yo.cierra.I = yo.cierra.D = .6; this.fase = 'lleva'; const tiene = () => c.en === 'suya';
       t = 0; while (t < .75 && tiene()) { this.brazos(c); t += yield; } mesa.arrima = false;
       // se aleja un poco
-      for (const p of this.rincones().slice(0, 3)) { const giro = this.haciaPersona(p) - yo.giroAsiento(), g = vida.ir(() => tiene() ? { x: p.x, z: p.z, giro } : null, false, 9); let r; do { this.brazos(c); yo.mira = null; r = g.next(yield); } while (!r.done); if (r.value || !tiene()) break; }
+      const lejos = this.utiles.etapa === 2 && !dada; for (const p of lejos ? this.lejos() : this.rincones().slice(0, 3)) { const giro = this.haciaPersona(p) - yo.giroAsiento(), g = vida.ir(() => tiene() ? { x: p.x, z: p.z, giro } : null, false, lejos ? 18 : 9); let r; do { this.brazos(c); yo.mira = null; r = g.next(yield); } while (!r.done); if (r.value || !tiene()) break; }
       if (!tiene()) return yield* this.quitada(); if (!dada && mesa.falta(yo.raiz.x, yo.raiz.z) < .3) { vida.dejar(); this.utiles.volver(c); descansa = 15; return; } // no hay dónde sentarse
       // se sienta y juega hasta que se la quiten
       this.fase = 'sienta'; yo.mira = null; yo.sentarse(); while (tiene() && yo.asiento) { this.brazos(c); if (yo.asiento.k === 1 && this.fase !== 'juega') { this.fase = 'juega'; this.t = 0; } if (this.fase === 'juega') { this.jugar(yield, c); if (dada && this.t > 1.2) this.orden.superada(); if (this.t > 5) this.rabia.sereno(); } else yield; } if (!tiene()) yield* this.quitada();

@@ -135,3 +135,23 @@ export function letrero(frase = FRASE) {
   const pies = []; for (const s of [-1, 1]) { const x0 = s * (ancho / 2 - .2); pies.push(sinDibujo(liso(new THREE.CylinderGeometry(.024, .028, abajo + alto * .7, 14).translate(x0, (abajo + alto * .7) / 2, -.052), '#b87a40')), sinDibujo(liso(placa(.075, .28, .03, .028, .008, .028).translate(x0, 0, -.052), '#cf9352'))); }
   const p = new THREE.Mesh(mergeGeometries(pies.map(q => q.index ? q.toNonIndexed() : q)), papel()); p.castShadow = p.receiveShadow = true; o.add(p); o.userData.cara = cara; o.userData.escribir = f => { frase = f ?? FRASE; pintar(); }; return o;
 }
+// ---- etapa 2: la silla, mirando hacia +z, y el cuaderno abierto. El asiento a la altura justa para que él alcance la mesa
+export const SILLA = { asiento: .16, ancho: .3, alto: .43 };
+export function silla() {
+  const { asiento: s } = SILLA, L = [], pon = (g, c) => L.push(sinDibujo(liso(g, c)));
+  pon(placa(.302, .272, .055, .028, .007, s), '#d9a05f');
+  for (const x of [-1, 1]) { for (const z of [-1, 1]) { pon(new THREE.CylinderGeometry(.021, .018, .046, 14).translate(x * .112, .023, z * .098), MOSTAZA); pon(new THREE.CylinderGeometry(.024, .0205, s - .07, 14).translate(x * .112, .045 + (s - .07) / 2, z * .098), AZUL); } pon(new THREE.CylinderGeometry(.015, .018, .22, 12).rotateX(-.1).translate(x * .1, s + .095, -.121), AZUL); }
+  pon(placa(.292, .112, .045, .024, .007, 0).rotateX(Math.PI / 2 - .1).translate(0, s + .212, -.128), '#d9a05f'); return armar(L);
+}
+export const ABIERTO = { ancho: .356, fondo: .239, alto: .024 };
+export function cuadernoAbierto() { // en userData.hojas queda el dibujo de las dos páginas, para que después pueda escribir
+  const w = .17, f = .225, L = [sinDibujo(liso(placa(ABIERTO.ancho, ABIERTO.fondo, .014, .007, .0015, .007), MOSTAZA))]; for (let i = 0; i < 11; i++) L.push(sinDibujo(liso(new THREE.TorusGeometry(.011, .0022, 5, 12).translate(0, .01, (i - 5) * .02), '#5a6472')));
+  const g = mergeGeometries(L.map(p => p.index ? p.toNonIndexed() : p)), o = new THREE.Mesh(g, papel()); o.castShadow = o.receiveShadow = true;
+  const c = document.createElement('canvas'), W = 1024, H = 680; c.width = W; c.height = H; const x = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const pintar = () => { x.fillStyle = '#fffbef'; x.fillRect(0, 0, W, H); x.lineWidth = 4; for (const l of [0, W / 2]) { x.strokeStyle = '#a9cbe0'; for (let y = 110; y < H; y += 78) { x.beginPath(); x.moveTo(l + 24, y); x.lineTo(l + W / 2 - 24, y); x.stroke(); } x.strokeStyle = '#ee9a8c'; x.beginPath(); x.moveTo(l + 70, 0); x.lineTo(l + 70, H); x.stroke(); }
+    x.font = '700 66px Baloo, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = '#21405c'; x.fillText('Mi tarea', 100, 98); SUMAS.forEach((s, i) => x.fillText(s, 100, 254 + i * 117)); t.needsUpdate = true; };
+  pintar(); document.fonts?.load('700 66px Baloo').finally(pintar);
+  const P = []; for (const l of [-1, 1]) { const g = new THREE.PlaneGeometry(w, f, 12, 1).rotateX(-Math.PI / 2), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) { const k = (p.getX(i) * -l + w / 2) / w; p.setY(i, .0085 + .0145 * Math.max(0, Math.sin(Math.PI * Math.min(1, k * 1.04))) ** .8); u.setX(i, (u.getX(i) + (l > 0 ? 1 : 0)) / 2); } g.translate(l * w / 2, 0, 0); g.computeVertexNormals(); P.push(g); } // cada página se arquea un poco
+  const h = new THREE.Mesh(mergeGeometries(P), new THREE.MeshStandardMaterial({ map: t, roughness: .85, side: THREE.DoubleSide })); h.receiveShadow = true; o.add(h); o.userData.hojas = { x, t, pintar }; return o;
+}
+const SUMAS = ['2 + 3 =', '4 + 1 =', '6 − 2 =', '5 + 4 ='];
