@@ -77,11 +77,11 @@ export const bolsaAbierta = () => { const J = new Junta(), pts = [[.001, .004], 
   for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), a = Math.atan2(z, x), k = 1 + (.03 + .05 * y / .34) * Math.sin(a * 11 + 2 * Math.sin(y * 20)) + .04 * Math.sin(a * 3 + y * 8); q.setXYZ(i, x * k, y + (y > .3 ? .014 * Math.sin(a * 5) : 0), z * k); }
   g.computeVertexNormals(); J.pon(g, NEGRO); const o = pieza(J.geo(), mat(.3)); o.userData.mango = V(.19, .34, 0); return o; };
 
-// de pie, con el mango hacia arriba y la boca en el piso hacia +z. inc: cuánto se inclina el tubo
-export const aspiradora = (inc = .55) => { const J = new Junta(), rojo = '#dd4b39', gris = '#2b2f3a', metal = '#cfd6df', T = M4(0, .03, 0, -inc), pon = (g, c, m) => J.pon(g, c, T.clone().multiply(m));
-  J.pon(caja(.27, .05, .12, .022), rojo, M4(0, .03, 0)); J.pon(caja(.27, .018, .035, .008), gris, M4(0, .013, .062));
-  pon(cil(.017, .017, .628, 10), metal, M4(0, .354, 0)); pon(cil(.062, .056, .19, 20), rojo, M4(0, .26, .035)); pon(cil(.052, .052, .1, 20), '#9fe0f5', M4(0, .4, .035)); /* el depósito va sin transparencia: sería otro dibujo */ pon(bola(.0535, 20, 6, 0, 6.3, 0, 1.57), gris, M4(0, .45, .035)); pon(new THREE.CapsuleGeometry(.022, .11, 4, 10), gris, M4(0, .72, -.02, -.35)); pon(bola(.025), rojo, M4(0, .055, 0)); pon(cil(.02, .02, .008, 12), '#ffcf4a', M4(0, .27, .097, Math.PI / 2));
-  const mango = V(0, .72, -.02).applyMatrix4(T), o = pieza(J.geo(), mat(.35)); o.userData.mango = mango.sub(o.userData.corrido); return o; };
+// la boca en el piso, hacia +z, y el tubo aparte, para que se incline al empujarla. userData.inclina(k): cuánto se echa hacia atrás el tubo; userData.asa(b, k, o): dónde va la mano, b más abajo del mango
+export const aspiradora = (inc = .1) => { const B = new Junta(), J = new Junta(), rojo = '#dd4b39', gris = '#2b2f3a', metal = '#cfd6df', G = new THREE.Group(), LARGO = .72, y0 = .03;
+  B.pon(caja(.27, .05, .12, .022), rojo, M4(0, .03, 0)); B.pon(caja(.27, .018, .035, .008), gris, M4(0, .013, .062)); B.pon(bola(.027), rojo, M4(0, .055, -.005));
+  J.pon(cil(.017, .017, .628, 10), metal, M4(0, .354, 0)); J.pon(cil(.062, .056, .19, 20), rojo, M4(0, .26, .035)); J.pon(cil(.052, .052, .1, 20), '#9fe0f5', M4(0, .4, .035)); /* el depósito va sin transparencia: sería otro dibujo */ J.pon(bola(.0535, 20, 6, 0, 6.3, 0, 1.57), gris, M4(0, .45, .035)); J.pon(new THREE.CapsuleGeometry(.022, .11, 4, 10), gris, M4(0, .72, -.02, -.35)); J.pon(cil(.02, .02, .008, 12), '#ffcf4a', M4(0, .27, .097, Math.PI / 2));
+  const tubo = malla(J.geo(), mat(.35)); tubo.position.y = y0; G.add(malla(B.geo(), mat(.35)), tubo); const U = G.userData; U.alto = y0; U.largo = LARGO; U.inclina = k => { U.inc = k; tubo.rotation.x = -k; }; U.asa = (b, k, o) => o.set(0, y0 + (LARGO - b) * Math.cos(k), -(LARGO - b) * Math.sin(k)); U.llenar = () => { }; U.inclina(inc); U.medio = [.135, .4, .08]; return G; };
 
 export const plumero = () => { const J = new Junta(), C = ['#ff7eb0', '#ffa0c6', '#ff96bd'], N = 56, plumon = bola(.027, 7, 5); plumon.scale(.8, 1.5, .8);
   J.pon(cil(.012, .015, .2, 10), '#e9a13b', M4(0, -.1, 0)); J.pon(bola(.018), '#dd5a45', M4(0, -.2, 0));
@@ -177,10 +177,22 @@ export class Brillos {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(puntos.flat()), 4)); g.instanceCount = puntos.length;
     const uT = this.uT = { value: 0 }, uA = this.uA = { value: 0 }, uS = this.uS = { value: 1 }; // uS: la escala de la pieza en el juego
     const o = this.g = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { uT, uA, uS },
-      vertexShader: 'attribute vec4 aP; uniform float uT, uS; varying vec2 v; void main(){ v = position.xy * 2.; float k = .75 + .25 * sin(uT * 7. + aP.x * 11. + aP.y * 17.); vec4 m = modelViewMatrix * vec4(aP.xyz, 1.); m.xy += position.xy * aP.w * k * uS; gl_Position = projectionMatrix * m; }',
+      vertexShader: 'attribute vec4 aP; uniform float uT, uS; varying vec2 v; void main(){ v = position.xy * 2.; float k = .66 + .34 * sin(uT * 6. + aP.x * 11. + aP.y * 17.); vec4 m = modelViewMatrix * vec4(aP.xyz, 1.); m.xy += position.xy * aP.w * k * uS; gl_Position = projectionMatrix * m; }',
       fragmentShader: 'uniform float uA; varying vec2 v; void main(){ float r = length(v), a = atan(v.y, v.x), t = abs(fract(a / 1.5708 + .5) - .5) * 1.5708; float borde = .0788 / (.953 * sin(t) + .117 * sin(.7854 - t)); float punta = 1. - smoothstep(borde * .8, borde, r); float halo = max(0., 1. - r / .47); float al = max(punta, halo * .9) * uA; if (al < .01) discard; gl_FragColor = vec4(mix(vec3(1., .86, .45), vec3(1., .965, .745), punta), al);\n#include <colorspace_fragment>\n}' }));
     o.frustumCulled = false; o.renderOrder = 15; o.visible = false; this.t = 0; this.dura = 0;
   }
   lanzar(segundos = 3) { this.t = 0; this.dura = segundos; this.g.visible = true; }
   cuadro(dt) { if (!this.g.visible) return; this.t += dt; this.uT.value = this.t; this.uA.value = Math.max(0, Math.min(1, this.t * 4, (this.dura - this.t) * 2.5)); if (this.t >= this.dura) this.g.visible = false; }
+}
+
+// ---- el polvo: motas que caen del plumero o que se traga la aspiradora. Todas en un solo dibujo, y sin pedir memoria en cada cuadro
+export class Polvo {
+  constructor(n = 22) {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.aP = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.aA = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); this.aP.setUsage(THREE.DynamicDrawUsage); this.aA.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', this.aP); g.setAttribute('aA', this.aA); g.instanceCount = n; const uS = this.uS = { value: 1 };
+    const o = this.g = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { uS }, vertexShader: 'attribute vec4 aP; attribute float aA; uniform float uS; varying vec2 v; varying float vA; void main(){ v = position.xy * 2.; vA = aA; vec4 m = modelViewMatrix * vec4(aP.xyz, 1.); m.xy += position.xy * aP.w * uS; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec2 v; varying float vA; void main(){ float a = (1. - smoothstep(.35, 1., length(v))) * vA; if (a < .01) discard; gl_FragColor = vec4(.36, .29, .22, a);\n#include <colorspace_fragment>\n}' }));
+    o.frustumCulled = false; o.renderOrder = 7; o.visible = false; this.n = n; this.i = 0; this.L = Array.from({ length: n }, () => ({ de: V(), a: V(), t: 1, dura: 1, r: 0 }));
+  }
+  echar(de, a, dura, r) { const p = this.L[this.i = (this.i + 1) % this.n]; p.de.copy(de); p.a.copy(a); p.t = 0; p.dura = dura; p.r = r; this.g.visible = true; } // una mota, desde aquí hasta allá
+  callar() { for (const p of this.L) p.t = p.dura; this.g.visible = false; }
+  cuadro(dt) { if (!this.g.visible) return; let hay = false; for (let i = 0; i < this.n; i++) { const p = this.L[i]; p.t = Math.min(p.dura, p.t + dt); const u = p.t / p.dura; if (u < 1) hay = true; const k = u * u; this.aP.setXYZW(i, p.de.x + (p.a.x - p.de.x) * k, p.de.y + (p.a.y - p.de.y) * k, p.de.z + (p.a.z - p.de.z) * k, p.r); this.aA.setX(i, u < 1 ? Math.min(1, u * 8) * Math.min(1, (1 - u) * 3) * .75 : 0); } this.aP.needsUpdate = this.aA.needsUpdate = true; this.g.visible = hay; }
 }

@@ -1,18 +1,22 @@
-// Módulo 2, «Saca tu potencial»: la pieza sucia en tu cuarto, con él acostado adentro, el letrero y el botón. Entrega 2: recoge la ropa con el canasto (canasto.js). Entrega 3: la basura con la bolsa (bolsa.js) y pregunta «¿Qué hacemos ahora?».
-// Fases: nada, carga, letrero, listo, canasto, recoge, capucha, sentado, bolsa, basura, amarra, pregunta, siguiente.
+// Módulo 2, «Saca tu potencial»: la pieza sucia en tu cuarto, con él acostado adentro, el letrero y el botón. Entrega 2: recoge la ropa con el canasto (canasto.js). Entrega 3: la basura con la bolsa (bolsa.js) y pregunta «¿Qué hacemos ahora?». Entrega 4: aspira, limpia con el plumero y todo brilla (aspiradora.js).
+// Fases: nada, carga, letrero, listo, canasto, recoge, capucha, sentado, bolsa, basura, amarra, pregunta, aspiradora, aspira, guarda, plumero, brillo, espera, fin.
 // Nunca corre a la vez que el módulo 1 (consulta.js). Escondido no cuesta nada: la pieza no está en la escena, y las luces y la sombra quedan como siempre.
 import * as THREE from 'three';
 import { G, parejo } from './cuerpo.js';
 import { suyo } from './apariencia.js';
 import { BotonMesa } from './boton.js';
 import { PIEZA, V, Pieza } from './pieza.js';
-import { ROPA, BASURA, Regadas, Moscas, Nube, canasto, bolsa, bolsaAbierta } from './limpieza.js';
+import { ROPA, BASURA, Regadas, Moscas, Nube, Brillos, Polvo, canasto, bolsa, bolsaAbierta, aspiradora, plumero } from './limpieza.js';
 import { Capucha, ropaNegra } from './negro.js';
 import { Canasto } from './canasto.js';
 import { Bolsa } from './bolsa.js';
+import { Aspiradora } from './aspiradora.js';
 
 const TAM = [.2, .6], PARTE = .44, MENORES = [.44, .4, .36, .33, .3], PASOS = [.6, .55, .5, .44, .4, .36, .33, .3, .27, .24], RATO = 2.5; // cuánto puede medir él, en metros; con cuánto parte, y hasta dónde se achica si la pieza no cabe; tamaños que se prueban cuando el pedido no cabe; cuánto se busca lugar en cada cuadro, en milisegundos
 const TENIDA = { humanito: 'poleron', humanita: 'gamer' }; // lo que se tiñe de negro
+const CHISPA = [[-.17, .12, 0, .17], [.14, .17, .01, .22], [.05, -.13, .02, .14], [-.09, -.08, .02, .13]]; // el destello de cada cosa que queda limpia
+const BRILLA = [[-1.2, 1.36, -1.06, .3], [-.78, .98, -1.06, .24], [-.98, 1.52, -1.02, .18], [.1, .78, -.86, .28], [-.13, .44, -.74, .18], [.55, .6, -.6, .2], [1.14, 1.12, -1.08, .24], [1.3, .55, -1.06, .18], [-1.3, .42, -.55, .24], [-.6, .4, -.45, .28], [-1.45, 1.42, .5, .24], [-1.5, .34, .1, .2], [-.95, .36, .3, .2], [-1.05, .05, .8, .3], [-.35, .05, 1.0, .24], [.42, .06, .85, .3], [1.0, .05, .5, .26], [.75, .05, -.15, .2], [1.25, .05, 1.0, .2], [-.5, .05, .35, .2]]; // el brillo del final: [x, y, z, tamaño], sobre cada cosa que limpió
+const PARTES = 16; // en cuántas partes se arma la pieza (armarCosas)
 const GRUESO = .06, AIRE = .04, ESPERA = 4; // grosor de los muros; espacio libre alrededor; segundos hasta el botón
 // la pieza por dentro, en alturas de humanito: desde dónde hasta dónde, contando los muros
 const X0 = PIEZA.x0 - GRUESO, X1 = PIEZA.x1, Z0 = PIEZA.z0 - GRUESO, Z1 = PIEZA.z1, CX = (X0 + X1) / 2, CZ = (Z0 + Z1) / 2, AN = X1 - X0, FO = Z1 - Z0;
@@ -52,13 +56,13 @@ export class Modulo2 {
   }
   get limites() { return TAM; }
   get acostado() { return !!this.yo.asiento?.cama; }
-  get intocable() { return this.jugando && (!!this.yo.asiento?.lecho && !this.yo.sacable || !!this.util?.quiere_recibir || !!this.util?.trabaja); } // en la cama sin que toque sacarlo, mientras le pasan el canasto o mientras trabaja
+  get intocable() { return this.jugando && (!!this.yo.asiento?.lecho && !this.yo.sacable || !!this.util?.quiere_recibir || !!this.util?.trabaja || !!this.util?.esquivo); } // en la cama sin que toque sacarlo, mientras le pasan el canasto o mientras trabaja; y desde la aspiradora, siempre: ya no hay que tomarlo
   aLocal(p, o = {}) { const c = Math.cos(this.giro), s = Math.sin(this.giro), x = p.x - this.x, z = p.z - this.z; o.x = x * c - z * s; o.y = p.y - this.y; o.z = x * s + z * c; return o; } // del mundo a la pieza
   punto(x, y, z, o = V()) { const c = Math.cos(this.giro), s = Math.sin(this.giro); return o.set(this.x + x * c + z * s, this.y + y, this.z - x * s + z * c); } // de la pieza al mundo, en alturas de humanito
 
   // ---- preparar: la pieza se arma una sola vez, por partes; la ropa negra, las caras y la capucha, cuando hacen falta
-  armarCosas(hasta = 11) {
-    const c = this.cosas ??= { g: new THREE.Group(), n: 0 }; const pasos = [() => c.pieza = new Pieza(), () => c.ropa = new Regadas(ROPA), () => c.basura = new Regadas(BASURA), () => c.moscas = new Moscas(), () => c.nube = new Nube(.95), () => { c.letrero = letrero(); c.letrero.position.set(.1, 2.2, .1); return c.letrero; }, () => this.bot = new BotonMesa({ escena: this.escena, mesa: this.ancla, texto: 'Comenzar', an: .66, al: .21, f: 124, donde: () => this.dondeBot }), () => c.canasto = canasto(), () => this.bot2 = new BotonMesa({ escena: this.escena, mesa: this.ancla, texto: 'Siguiente', an: .66, al: .21, f: 124, donde: () => this.dondeBot }), () => c.bolsa = bolsaAbierta(), () => c.cerrada = bolsa()];
+  armarCosas(hasta = PARTES) {
+    const c = this.cosas ??= { g: new THREE.Group(), n: 0 }; const pasos = [() => c.pieza = new Pieza(), () => c.ropa = new Regadas(ROPA), () => c.basura = new Regadas(BASURA), () => c.moscas = new Moscas(), () => c.nube = new Nube(.95), () => { c.letrero = letrero(); c.letrero.position.set(.1, 2.2, .1); return c.letrero; }, () => this.bot = new BotonMesa({ escena: this.escena, mesa: this.ancla, texto: 'Comenzar', an: .66, al: .21, f: 124, donde: () => this.dondeBot }), () => c.canasto = canasto(), () => this.bot2 = new BotonMesa({ escena: this.escena, mesa: this.ancla, texto: 'Siguiente', an: .66, al: .21, f: 124, donde: () => this.dondeBot }), () => c.bolsa = bolsaAbierta(), () => c.cerrada = bolsa(), () => { c.aspiradora = aspiradora(); }, () => c.plumero = plumero(), () => c.brillos = new Brillos(BRILLA), () => c.chispa = new Brillos(CHISPA), () => c.polvo = new Polvo()];
     this.dondeBot ??= { b: .65, y: 1.95 };
     while (c.n < Math.min(hasta, pasos.length)) { const o = pasos[c.n++](); if (o?.g) c.g.add(o.g); else if (o?.isMesh && !o.userData.mango) c.g.add(o); } // las herramientas no: aparecen recién cuando toca usarlas
     return c;
@@ -77,8 +81,8 @@ export class Modulo2 {
     const prestar = o => () => { // se dibuja un cuadro, diminuta y donde cae la sombra: así quedan listos su material, sus dibujos y su sombra
       if (this.jugando) return; c.material(o); const h = new THREE.Group(), de = o.parent, visto = o.visible; h.scale.setScalar(1e-4); h.position.copy(this.sol.target.position).divideScalar(this.capa.scale.x); this.capa.add(h); /* donde irá de verdad: el orden en que se dibuja la sombra cambia lo que hay que preparar */ h.add(o); o.visible = true; const F = []; o.traverse(x => { if (x.frustumCulled) { F.push(x); x.frustumCulled = false; } }); /* que se dibuje aunque la persona no lo esté mirando */ c.prestado = () => { for (const x of F) x.frustumCulled = true; o.visible = visto; if (de) de.add(o); else h.remove(o); this.capa.remove(h); };
     };
-    for (let i = 1; i <= 11; i++) c.cola.push(() => { this.armarCosas(i); });
-    c.cola.push(() => { const k = this.armarCosas(); for (const o of [k.pieza.fija, k.pieza.camas.dormida, k.pieza.cortinas, k.pieza.mugre, k.pieza.camas.revuelta, k.ropa.g, k.basura.g, k.moscas.g, k.nube.bolas, k.nube.lluvia, k.letrero, k.canasto, k.bolsa, k.cerrada].filter(Boolean)) c.cola.push(prestar(o)); c.cola.push(prestar(k.g)); /* y al final todo junto, como se va a ver */ this.preparar().then(C => { for (const o of [this.capucha.puesta, this.capucha.abajo]) c.cola.push(prestar(o)); for (const o of Object.values(this.rabia.juegos.get(C))) c.cola.push(prestar(o)); }).catch(() => { }); });
+    for (let i = 1; i <= PARTES; i++) c.cola.push(() => { this.armarCosas(i); });
+    c.cola.push(() => { const k = this.armarCosas(); for (const o of [k.pieza.fija, k.pieza.camas.dormida, k.pieza.cortinas, k.pieza.mugre, k.pieza.camas.revuelta, k.ropa.g, k.basura.g, k.moscas.g, k.nube.bolas, k.nube.lluvia, k.letrero, k.canasto, k.bolsa, k.cerrada, k.pieza.camas.hecha, ...k.aspiradora.children, k.plumero, k.brillos.g, k.polvo.g].filter(Boolean)) c.cola.push(prestar(o)); c.cola.push(prestar(k.g)); /* y al final todo junto, como se va a ver */ this.preparar().then(C => { for (const o of [this.capucha.puesta, this.capucha.abajo]) c.cola.push(prestar(o)); for (const o of Object.values(this.rabia.juegos.get(C))) c.cola.push(prestar(o)); }).catch(() => { }); });
   }
 
   // ---- dónde va: el rectángulo entero de la pieza sobre piso libre, delante de la persona y con los lados abiertos hacia ella
@@ -127,7 +131,7 @@ export class Modulo2 {
   }
   mostrar() { // todo de una vez: la pieza, la ropa negra, la capucha, la cara y él acostado. Nunca se ve a medio vestir
     const c = this.cosas, { apariencia: ap, rabia } = this, { quien } = ap.actual;
-    for (const d of ROPA) c.ropa.ver(d.id, !d.cama); c.moscas.volver(); c.moscas.fuera = 0; c.nube.volver(); c.nube.fuera = 0; c.nube.puesta = false; c.nube.cuadro(0, NUBE); c.letrero.pinta(); c.letrero.visible = true; c.pieza.ya({ cortina: 1, sucio: 1 }); this.alivia = this.alivio = 0; this.cara = 'triste'; c.pieza.cama('dormida'); c.pieza.camas.dormida.scale.x = 1; c.pieza.camas.dormida.position.x = 0;
+    for (const d of ROPA) c.ropa.ver(d.id, !d.cama); c.moscas.volver(); c.moscas.fuera = 0; c.nube.volver(); c.nube.fuera = 0; c.nube.puesta = false; c.nube.cuadro(0, NUBE); c.letrero.pinta(); c.letrero.visible = true; c.pieza.ensuciar(); c.pieza.ya({ cortina: 1, sucio: 1, lampara: 0 }); this.alivia = this.alivio = 0; this.cara = 'triste'; c.pieza.cama('dormida'); c.pieza.camas.dormida.scale.x = 1; c.pieza.camas.dormida.position.x = 0;
     this.capa.add(c.g); this.colocar(); this.armar(); ap.ponerPrestada(this.tela); this.capucha.poner(); this.capucha.marca(); rabia.apagar(); rabia.usar(this.caras[quien]); rabia.cara = 'triste';
     this.yo.acostarse(this.lecho); this.fase = 'letrero'; this.t = 0;
   }
@@ -145,12 +149,13 @@ export class Modulo2 {
   apretar() { // parte la primera herramienta: el canasto y la ropa
     if (this.fase !== 'listo') return; this.fase = 'canasto'; this.cosas.letrero.visible = false; this.suena('comenzar'); this.util = this.tareas.ropa ??= new Canasto(this, { herramienta: this.cosas.canasto, lista: ROPA, regadas: this.cosas.ropa }); this.util.partir();
   }
-  siguiente() { // de la ropa a la basura. La aspiradora llega en la próxima entrega
-    if (this.fase === 'pregunta') { this.fase = 'siguiente'; this.suena('comenzar'); this.avisar('siguiente'); return; } if (this.fase !== 'sentado') return;
+  siguiente() { // de la ropa a la basura, y de ahí a la aspiradora. El baño llega en la próxima entrega
+    if (this.fase === 'espera') { this.fase = 'fin'; this.suena('comenzar'); this.avisar('siguiente'); return; }
+    if (this.fase === 'pregunta') { const c = this.cosas; this.fase = 'aspiradora'; this.suena('comenzar'); this.util.guardar(); this.util = this.tareas.limpieza ??= new Aspiradora(this, { aspiradora: c.aspiradora, plumero: c.plumero, brillos: c.brillos, chispa: c.chispa, polvo: c.polvo }); this.util.partir(); return; } if (this.fase !== 'sentado') return;
     const c = this.cosas; this.fase = 'bolsa'; this.suena('comenzar'); this.util.guardar(); this.util = this.tareas.basura ??= new Bolsa(this, { abierta: c.bolsa, cerrada: c.cerrada, lista: BASURA, regadas: c.basura }); this.util.partir();
   }
-  boton(dt, manos, ojos, S) { this.bot?.paso(dt, manos, ojos, S, this.fase === 'listo', () => this.apretar()); this.bot2?.paso(dt, manos, ojos, S, this.fase === 'sentado' && this.yo.asiento?.lecho && this.yo.asiento.t > 1.4 || this.fase === 'pregunta' && this.util.pregunto > 1.2, () => this.siguiente()); }
-  alumbrar(k) { const { sol, escena, luz } = this; this.k = k; if (!k) { sol.intensity = luz.sol; sol.color.copy(luz.color); escena.environmentIntensity = luz.amb; return; } const a = this.alivio; sol.intensity = luz.sol + (PENA.sol + (ALIVIO.sol - PENA.sol) * a - luz.sol) * k; sol.color.copy(luz.color).lerp(this.tono.copy(PENA.color).lerp(ALIVIO.color, a), k); escena.environmentIntensity = luz.amb + (PENA.amb + (ALIVIO.amb - PENA.amb) * a - luz.amb) * k; }
+  boton(dt, manos, ojos, S) { this.bot?.paso(dt, manos, ojos, S, this.fase === 'listo', () => this.apretar()); this.bot2?.paso(dt, manos, ojos, S, this.fase === 'sentado' && this.yo.asiento?.lecho && this.yo.asiento.t > 1.4 || this.fase === 'pregunta' && this.util.pregunto > 1.2 || this.fase === 'espera' && this.util.espero > .6, () => this.siguiente()); }
+  alumbrar(k) { const { sol, escena, luz } = this; this.k = k; if (!k) { sol.intensity = luz.sol; sol.color.copy(luz.color); escena.environmentIntensity = luz.amb; return; } const a = Math.min(1, this.alivio); k *= 1 - Math.max(0, this.alivio - 1); /* alivio 2: todo limpio, la luz de siempre */ sol.intensity = luz.sol + (PENA.sol + (ALIVIO.sol - PENA.sol) * a - luz.sol) * k; sol.color.copy(luz.color).lerp(this.tono.copy(PENA.color).lerp(ALIVIO.color, a), k); escena.environmentIntensity = luz.amb + (PENA.amb + (ALIVIO.amb - PENA.amb) * a - luz.amb) * k; }
   sombra(ce, S) { // con la pieza puesta, la sombra se centra en ella y el sol entra por sus lados abiertos, mire hacia donde mire
     if (!this.cosas?.g.parent) return this.sol1; ce.copy(this.centro).multiplyScalar(S); ce.y += .4 * S; return this.sol2.set(.55, 1.5, .8).applyAxisAngle(ARRIBA, this.giro);
   }
@@ -161,7 +166,7 @@ export class Modulo2 {
     if (this.fase === 'carga') { if (this.listo && quieto) this.mostrar(); return; }
     const c = this.cosas; c.moscas.cuadro(dt); c.pieza.cuadro(dt); this.util?.cuadro(dt);
     let sobre = NUBE; if (!yo.asiento?.cama) { this.aLocal(yo.leer('cabeza').pos, this.cabeza); sobre = this.nube.copy(this.cabeza); sobre.y += this.util?.sinCapucha ? .66 : .52; } c.nube.cuadro(dt, sobre); // la nube lo sigue siempre, también en el aire
-    this.capucha.cuadro(dt); this.t += dt; this.rabia.cara = this.t % 4.3 > 4.16 || this.t % 11 > 10.86 ? this.cara === 'media' ? 'parpadeo-media' : 'parpadeo' : this.cara;
+    this.capucha.cuadro(dt); this.t += dt; this.rabia.cara = this.t % 4.3 > 4.16 || this.t % 11 > 10.86 ? this.cara === 'media' ? 'parpadeo-media' : 'parpadeo' : this.cara; if (this.cara === 'feliz') this.rabia.cara = null; /* su cara de siempre, que sonríe y pestañea sola */
     if (c.letrero.visible) { c.letrero.getWorldPosition(v1); c.letrero.rotation.y = Math.atan2(ojos.x - v1.x, ojos.z - v1.z) - this.giro; }
     if (this.fase === 'letrero' && this.t >= ESPERA) this.fase = 'listo';
     if (quieto && this.tam !== tamano.ahora) { const tam = this.tam = tamano.ahora; this.busca = null; if (this.cabe(this.x, this.y, this.z, this.giro, 1)) this.cabia = tam; else this.buscar([tam, ...PASOS.filter(t => t < tam - .004 && t > this.cabia + .004)], r => { // terminó de cambiar de tamaño y ahí no cabe: la lleva donde quepa. Si así de grande no cabe en ninguna parte, queda en lo más grande que quepa

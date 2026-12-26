@@ -112,7 +112,7 @@ export class Canasto {
   // ---- cada cuadro (va después de la física: las órdenes que da valen para el cuadro siguiente)
   cuadro(dt) {
     if (!this.activo) return; const { m, yo, vida } = this, fase = m.fase, c = this.cosa, a = yo.asiento; this.giroAntes = m.giro;
-    const tomado = yo.estado === 'tomado' || !!yo.flota; yo.sacable = fase === this.pide; // solo antes de recibirlo: desde ahí nadie lo toma ni lo empuja (trabaja)
+    const tomado = yo.estado === 'tomado' || !!yo.flota; yo.sacable = fase === this.pide && !this.esquivo; /* esquivo: ni siquiera antes de recibirla (la aspiradora) */ // solo antes de recibirlo: desde ahí nadie lo toma ni lo empuja (trabaja)
     if (!a && yo.estado === 'depie') yo.saludo = 0; // en este módulo no saluda
     yo.aplomo = !tomado && (yo.accion?.n === 'dejaCanasto' || yo.accion?.n === 'tomaCanasto' || yo.accion?.n === 'recoger'); /* agacharse rápido con las manos ocupadas no es caerse: medido, el tronco se atrasaba y se iba al suelo (un golpe o la mano lo botan igual) */
     yo.decaido = this.sinGanas; if (c) c.fijo = this.trabaja; // sin ganas; en cada entrega del módulo, un poco menos
@@ -131,7 +131,7 @@ export class Canasto {
     if (!this.dormida && !a?.dormir && pz.camas.revuelta.scale.y < 1) this.aplana(0); if (!this.dormida && !a && fase === this.pide) for (const d of this.lista) if (d.cama && !this.juntadas.has(d.id) && !this.items.has(d.id)) { this.cama(false); break; } // lo tomaron antes de que se acostara: vuelven las dos
     // su lugar dentro de la pieza, por si ella salta
     if (!tomado && !a) { this.mio ??= {}; this.local(this.mio); this.mio.giro = this.giro(); }
-    this.flecha.visible = fase === this.pide && !this.recibido && !!c && c.en === 'mundo'; if (this.flecha.visible) { this.t = (this.t ?? 0) + dt; this.flecha.position.set(c.l.x, c.l.y + .34 + Math.abs(Math.sin(this.t * 3.4)) * .07, c.l.z); }
+    this.flecha.visible = fase === this.pide && !this.recibido && !!c && c.en === 'mundo'; if (this.flecha.visible) { this.t = (this.t ?? 0) + dt; this.flecha.position.set(c.l.x, c.l.y + (this.punta ?? .34) + Math.abs(Math.sin(this.t * 3.4)) * .07, c.l.z); }
     if (fase === this.pide) this.antes_de_recibir(dt); else this.quiere_recibir = false;
     if (this.rescatar(dt)) return;
     if (yo.estado === 'depie' && !a && !vida.tarea) { if (fase in this.pasos) this.hacer(this[this.pasos[fase]]()); else if (fase === this.pide && !this.quiere_recibir) this.hacer(this.vuelve()); }

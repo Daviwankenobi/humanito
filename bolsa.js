@@ -8,14 +8,14 @@ const BORDE_X = -.58, BORDE_Z = -.2, ESPERA = 3, MEDIO = { x: -.02, z: .42 }; //
 const LLENO = [-1.42, -.02, .34]; // el canasto con la ropa, que quedó junto a la cama
 export const MODO = {
   mango: { x: .175, y: .32 }, alto: .17, lleva: { y: .16, z: .25 }, boca: .27, hondo: -.07, donde: { x: 1.17, z: .9 }, final: { x: -.95, z: .12 },
-  vel: .56, animo: [.7, .5], seguido: true, pide: 'bolsa', recoge: 'basura', pasos: { basura: 'recoge', amarra: 'amarra', pregunta: 'pregunta', siguiente: 'pregunta' }, globo: 'saca2', dormida: false };
+  vel: .56, animo: [.7, .5], seguido: true, pide: 'bolsa', recoge: 'basura', pasos: { basura: 'recoge', amarra: 'amarra', pregunta: 'pregunta' }, globo: 'saca2', dormida: false };
 
 export class Bolsa extends Canasto {
   constructor(m, { abierta, cerrada, lista, regadas }) {
     abierta.userData.llenar = k => abierta.scale.set(.84 + .16 * k, .94 + .06 * k, .84 + .16 * k); // se va inflando
     super(m, { herramienta: abierta, lista, regadas, modo: MODO }); this.abierta = abierta; this.cerrada = cerrada; cerrada.position.y = -this.alto; this.cuna.add(cerrada); this.caen = [];
   }
-  get sinGanas() { const f = this.m.fase; return f === 'pregunta' || f === 'siguiente' ? .15 : super.sinGanas; } // en cada fase, un poco más normal
+  get sinGanas() { return this.m.fase === 'pregunta' ? .15 : super.sinGanas; } // en cada fase, un poco más normal
   estorbos() { const L = [LLENO]; for (const [id, r] of [['pizza', .37], ['papas', .24]]) { const x = this.items.get(id); if (x?.en === 'mundo' && x.l.y < .2) L.push([x.l.x, x.l.z, r]); } return L; } // cuando recoge la pizza y las papas, ese piso queda libre
   partir() { this.nudo(false); this.pregunto = 0; this.caen.length = 0; super.partir(); this.sinCapucha = true; }
   cerrar() { if (this.activo || this.guardado) { this.caen.length = 0; super.cerrar(); this.nudo(false); } }
