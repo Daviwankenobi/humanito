@@ -45,6 +45,14 @@ const ASIENTO = { y: .075, h: { cadera: [-.05, 0, 0, .9988], cintura: [.0899, 0,
 // p, q: dónde queda la cadera y girada cómo, desde su raíz (el punto de la cama); h: [x, y, z, w] de cada hueso
 const ACOSTADO = (() => { const q = new THREE.Quaternion(-.2221, -.2091, -.6529, .6933).normalize(), p = V(0, .325, 0).applyQuaternion(q).add(V(0, .365, 0)); return { q, p, h: { cintura: [.04, 0, 0, .9992], pecho: [.03, 0, 0, .9996], cuello: [-.0399, .002, .0499, .998], cabeza: [-.0468, .0528, .0573, .9959], brazoI: [-.0953, -.3839, -.1536, .9055], antebrazoI: [-.5912, -.5323, 0, .6058], manoI: [0, 0, 0, 1], dedosI: [0, 0, -.1395, .9902], brazoD: [-.0535, .3079, .3605, .8789], antebrazoD: [-.5578, .5023, 0, .6607], manoD: [0, 0, 0, 1], dedosD: [0, 0, .1395, .9902], musloI: [-.3663, 0, 0, .9305], piernaI: [.5227, 0, 0, .8525], pieI: [0, 0, 0, 1], musloD: [-.4573, 0, 0, .8893], piernaD: [.6052, 0, 0, .7961], pieD: [0, 0, 0, 1] } }; })();
 
+const EJEX = V(1, 0, 0);
+// un ciclo de caminar igual de los dos lados: cada cuadro se promedia con el del otro pie, medio paso después y en espejo. cuelga: dónde quedan los brazos en promedio
+export function parejo(m) {
+  const u = m.f - 1, lado = n => n.endsWith('I') ? n.slice(0, -1) + 'D' : n.endsWith('D') ? n.slice(0, -1) + 'I' : n, en = (l, x, q) => { x %= u; const i = Math.floor(x); return q.fromArray(l, i * 4).slerp(q2.fromArray(l, i * 4 + 4), x - i); }, h = {}, y = [], cuelga = {};
+  for (const n in m.h) { h[n] = new Float32Array(m.f * 4); const o = m.h[lado(n)], s = [0, 0, 0, 0]; for (let i = 0; i <= u; i++) { const b = en(o, i + u / 2, q3); b.set(b.x, -b.y, -b.z, b.w); en(m.h[n], i, q1).slerp(b, .5).toArray(h[n], i * 4); const g = q1.dot(q4.fromArray(h[n], 0)) < 0 ? -1 : 1; for (let k = 0; k < 4; k++) s[k] += h[n][i * 4 + k] * g; } if (/^(brazo|antebrazo)/.test(n)) cuelga[n] = new THREE.Quaternion(...s).normalize(); }
+  for (let i = 0; i <= u; i++) { const x = (i + u / 2) % u, j = Math.floor(x); y.push((m.y[i % u] + m.y[j] + (m.y[j + 1] - m.y[j]) * (x - j)) / 2); }
+  return { ...m, h, y, cuelga };
+}
 export class Humanito {
   constructor(R, mundo, escena, clips, mov, acciones, cual = 0) {
     this.capas = capas(cual); this.otros = []; this.evita = null; this.R = R; this.mundo = mundo; this.escena = escena; this.g = 28; this.t = 0; this.estado = 'suelto'; this.fuerza = 0; this.reloj = 0; this.raiz = V(); this.giro = 0; this.mira = null; this.agarres = new Map(); this.avisos = []; this.puntas = [];
@@ -215,6 +223,10 @@ export class Humanito {
   marchar(w, k) { // pose de caminar (k = 0) o trotar (k = 1), según la fase del paso
     if (w < .002 || !this.ac.caminar) return; const g = this.gh, m = this.paso_de(), t = this.ac.trotar, f = this.fase - Math.floor(this.fase), L = (m, o) => { const x = f * (m.f - 1); o.i = Math.min(m.f - 2, Math.floor(x)); o.t = x - o.i; o.y = m.y[o.i] + (m.y[o.i + 1] - m.y[o.i]) * o.t; return o; }, a = L(m, {}), b = L(t, {});
     for (const n in m.h) { q1.fromArray(m.h[n], a.i * 4).slerp(q2.fromArray(m.h[n], a.i * 4 + 4), a.t); if (k > .01) { q2.fromArray(t.h[n], b.i * 4).slerp(q3.fromArray(t.h[n], b.i * 4 + 4), b.t); q1.slerp(q2, k); } g[n].quaternion.slerp(q1, w); }
+    if (this.pena && m.cuelga) { // sin ganas (módulo 2): tronco y cabeza caídos, y los brazos colgando, casi sin balanceo
+      const d = this.decaido; g.cintura.quaternion.multiply(q1.setFromAxisAngle(EJEX, .14 * d * w)); g.cabeza.quaternion.multiply(q1.setFromAxisAngle(EJEX, .16 * d * w));
+      for (const n in m.cuelga) { q1.copy(m.cuelga[n]); if (n.startsWith('brazo')) q1.premultiply(q2.setFromAxisAngle(EJEX, -.16 * d)); else q1.slerp(q2.identity(), .6); g[n].quaternion.slerp(q1, .8 * d * w); }
+    }
     g.cadera.position.y += (a.y + (b.y - a.y) * k - g.cadera.position.y) * w; g.cadera.position.x *= 1 - w; g.cadera.position.z *= 1 - w;
   }
   paso_de() { return this.pena && this.ac.caminarPena || (this.enojo ? this.ac.caminarRabia : this.ac.caminar); } // decaído (módulo 2), con rabia o el de siempre

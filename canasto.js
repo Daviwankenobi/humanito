@@ -6,7 +6,8 @@ import { PIEZA, V } from './pieza.js';
 
 const Q = () => new THREE.Quaternion(), ARRIBA = V(0, 1, 0), hyp = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz), suave = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 const SIN_EL = (32 << 16) | 8 | 16 | 32; // las cosas chocan con el cuarto, las manos y otras cosas, no con él: así no las patea al pasar
-const ESPERA = 3, PERDIDO = 3.5, PASO = .1, VEL = .6; // segundos cabizbajo antes de volver a la cama; lo que espera algo caído fuera de la pieza; la grilla de los caminos; lo que camina cargando, en alturas por segundo
+const QUIETO = (32 << 16) | 8 | 32; // el canasto mientras él trabaja: tampoco lo mueven las manos
+const ESPERA = 3, PERDIDO = 3.5, PASO = .1, VEL = .5; // segundos cabizbajo antes de volver a la cama; lo que espera algo caído fuera de la pieza; la grilla de los caminos; lo que camina cargando, en alturas por segundo
 const MANGO = { x: .21, y: .235 }, ALTO = .13, LLEVA = { y: .24, z: .24 }; // del canasto: sus asas, la mitad de su alto, y dónde va en sus manos
 const DONDE = { x: 1.17, z: .9 }, FINAL = { x: -1.42, z: -.02 }; // dónde aparece (lado abierto, sin tapar ropa) y dónde queda lleno, junto a la cama
 const CAMA_X = -.95, BORDE_X = -.58, BORDE_Z = -.2; // en qué parte de la cama se acuesta, dónde se sienta al final y a qué distancia del respaldo se para antes
@@ -43,6 +44,7 @@ export class Canasto {
   get vida() { return this.m.vida; }
   get cargada() { return this.cosa?.en === 'suya'; } // la lleva él
   get quedan() { return this.lista.filter(d => !this.juntadas.has(d.id)); }
+  get trabaja() { return this.activo && ['recoge', 'capucha', 'sentado'].includes(this.m.fase); } // desde que recibe el canasto hasta «Siguiente»
   local(o = {}) { return this.m.aLocal(this.yo.raiz, o); }
   giro() { return this.yo.giro - this.m.giro; }
 
@@ -100,19 +102,18 @@ export class Canasto {
   // ---- cada cuadro (va después de la física: las órdenes que da valen para el cuadro siguiente)
   cuadro(dt) {
     if (!this.activo) return; const { m, yo, vida } = this, fase = m.fase, c = this.cosa, a = yo.asiento; this.giroAntes = m.giro;
-    const tomado = yo.estado === 'tomado' || !!yo.flota; yo.sacable = fase === 'canasto' || (!a && (fase === 'recoge' || fase === 'capucha'));
-    yo.abraza = tomado && this.cargada; yo.lucha = tomado && fase !== 'canasto' ? .35 : 0; if (!a && yo.estado === 'depie') yo.saludo = 0; // en este módulo no saluda
+    const tomado = yo.estado === 'tomado' || !!yo.flota; yo.sacable = fase === 'canasto'; // solo antes de recibirlo: desde ahí nadie lo toma ni lo empuja (trabaja)
+    if (!a && yo.estado === 'depie') yo.saludo = 0; // en este módulo no saluda
     yo.aplomo = !tomado && (yo.accion?.n === 'dejaCanasto' || yo.accion?.n === 'tomaCanasto' || yo.accion?.n === 'recoger'); /* agacharse rápido con las manos ocupadas no es caerse: medido, el tronco se atrasaba y se iba al suelo (un golpe o la mano lo botan igual) */
-    yo.decaido = fase === 'canasto' ? 1 : .35;
+    yo.decaido = fase === 'canasto' ? 1 : .8; if (c) c.fijo = this.trabaja; // sin ganas; en cada entrega del módulo, un poco menos
     // la herramienta y las prendas
     for (const x of [c, ...this.items.values()]) {
-      if (!x) continue; if (x.en !== x.era) { if (x.en === 'mundo' || x.en === 'tuya') vida.choca(x, SIN_EL); /* tampoco en tu mano: al acercárselo lo botabas */ if (x.en === 'tuya') x.movida = true; x.era = x.en; }
+      if (!x) continue; if (x.en !== x.era) { if (x.en === 'mundo' || x.en === 'tuya') vida.choca(x, x.fijo ? QUIETO : SIN_EL); /* tampoco en tu mano: al acercárselo lo botabas */ if (x.en === 'tuya') x.movida = true; x.era = x.en; }
       m.aLocal(x.pos, x.l); /* también cargada: ahí le puedes echar una prenda */ if (x.en === 'suya') continue; const l = x.l, mal = x.en === 'mundo' && (l.x < PIEZA.x0 - .05 || l.x > PIEZA.x1 + .12 || l.z < PIEZA.z0 - .05 || l.z > PIEZA.z1 + .12 || l.y < -.2);
       x.fuera = mal ? x.fuera + dt : 0; if (x.fuera > PERDIDO) x === c ? this.volver() : this.devolver(x.d.id);
     }
     for (const x of this.items.values()) { if (x.movida) this.dibujar(x); } // las que nadie ha tocado se ven tal como se dibujaron
-    if (c && c.en !== 'tuya') for (const x of [...this.items.values()]) if (x.movida && x.en === 'mundo' && hyp(x.l.x, x.l.z, c.l.x, c.l.z) < .23 && x.l.y - c.l.y > -.14 && x.l.y - c.l.y < .34 && !this.dormida) this.juntar(x.d.id); // la persona la echó adentro: cuenta
-    if (c && c.en === 'tuya') for (const x of [...this.items.values()]) if (x.movida && x.en === 'mundo' && hyp(x.l.x, x.l.z, c.l.x, c.l.z) < .2 && Math.abs(x.l.y - c.l.y) < .25) this.juntar(x.d.id);
+    if (c && !this.dormida) for (const x of [...this.items.values()]) if (x.movida && x.en === 'mundo' && hyp(x.l.x, x.l.z, c.l.x, c.l.z) < .2 && x.l.y - c.l.y > .1 && x.l.y - c.l.y < .36) this.juntar(x.d.id); // la persona la echó por arriba: cuenta. La que está en el piso, aunque el canasto le quede encima, la recoge él
     // la frazada vuelve a crecer
     const pz = m.cosas.pieza; if (a?.lecho) { if (a.dormir) { if (!this.dormida && !a.cama) this.aplana(a.aplana ?? 0); if (!a.cama) for (const d of this.lista) if (d.cama && !this.juntadas.has(d.id) && this.items.has(d.id) && this.items.get(d.id).en === 'mundo') { this.quitarItem(d.id); this.regadas.ver(d.id, false); } if (a.cama && !this.dormida) this.cama(true); } }
     else if (fase === 'canasto' && this.dormida) this.cama(false); // lo sacaron
@@ -169,7 +170,7 @@ export class Canasto {
   }
   suelta(p) { // la deja en el mundo; p: dónde
     const { vida } = this, c = this.cosa; if (!c || c.en !== 'suya') return; if (vida.suya === c) vida.suya = null; c.pegada = false; c.sigue = null; c.en = 'mundo'; vida.activa(c, true);
-    this.poner(c, p ?? c.pos, this.q2.setFromAxisAngle(ARRIBA, this.yo.giro)); c.b.setGravityScale(1, true); vida.choca(c, SIN_EL); c.era = 'mundo'; this.m.aLocal(c.pos, c.l);
+    this.poner(c, p ?? c.pos, this.q2.setFromAxisAngle(ARRIBA, this.yo.giro)); c.b.setGravityScale(1, true); vida.choca(c, c.fijo ? QUIETO : SIN_EL); c.era = 'mundo'; this.m.aLocal(c.pos, c.l);
   }
   brazos(baja = 0) { // las dos manos en las asas
     const { yo } = this, c = this.cosa; if (!this.cargada || yo.estado !== 'depie') return; for (const [s, k] of [['I', 1], ['D', -1]]) { this.v.set(Math.cos(yo.giro) * k * MANGO.x, MANGO.y - ALTO - baja, -Math.sin(yo.giro) * k * MANGO.x).add(c.pos); yo.alcanzar(s, this.v); yo.cierra[s] = .6; }
@@ -195,8 +196,12 @@ export class Canasto {
     const { yo, m } = this; if (!this.cargada) return; const re = yo.ac.dejaCanasto; let abajo = false;
     this.soltarBrazos(); yo.hacer('dejaCanasto', { vel: 2.3, ent: .2, sal: .25 }); const a = yo.accion, c = this.cosa, piso = V(), de = V(); let de_q = false;
     c.sigue = null; c.sigue = () => { const q = a.q; m.punto(x, ALTO + .002, z, piso); const u = suave((q - 8) / (re.marca - 8)); if (!de_q) { de.copy(c.pos).sub(yo.raiz); de_q = true; } c.pos.copy(de).add(yo.raiz).lerp(piso, u); };
-    while (yo.accion === a && a.q < re.marca) { this.manosA(c, .9); yield; }
+    while (yo.accion === a && a.q < re.marca) { this.manosA(c, .9); this.aparta(x, z, yield); }
     this.suelta(m.punto(x, ALTO + .002, z, this.v)); this.soltarBrazos(); while (yo.accion === a && a.q < re.marca + 14) yield; yo.terminar(); while (yo.accion === a) yield;
+  }
+  tapa(x, z) { return [...this.items.values()].filter(i => i.en === 'mundo' && i.l.y < .16 && hyp(i.l.x, i.l.z, x, z) < .18 + this.medios.get(i.d.id)[0] * .8); } // la ropa que quedaría debajo del canasto si lo deja ahí
+  aparta(x, z, dt) { // si pusiste ropa justo ahí, al bajarlo la corre hacia el lado: nunca queda tapada
+    for (const i of this.tapa(x, z)) { const d = hyp(i.l.x, i.l.z, x, z) || 1, g = dt * .7, nx = i.l.x + (d < .02 ? 1 : (i.l.x - x) / d) * g, nz = i.l.z + (d < .02 ? 0 : (i.l.z - z) / d) * g; i.movida = true; this.poner(i, this.m.punto(Math.max(PIEZA.x0 + .15, Math.min(PIEZA.x1 - .1, nx)), i.l.y, Math.max(PIEZA.z0 + .15, Math.min(PIEZA.z1 - .1, nz)), this.v)); }
   }
   manosA(c, cierra = .6) { const { yo } = this; for (const [s, k] of [['I', 1], ['D', -1]]) { yo.alcanzar(s, V(Math.cos(yo.giro) * k * MANGO.x, MANGO.y - ALTO, -Math.sin(yo.giro) * k * MANGO.x).add(c.pos)); yo.cierra[s] = cierra; } }
   *levanta() { // va por el canasto y lo levanta
@@ -214,7 +219,7 @@ export class Canasto {
     for (const x of [...this.items.values()]) { const mucho = () => performance.now() - t0 > 1.5; // se pregunta en cada lugar que prueba: una sola prenda son hasta 32 caminos, y el visor es mucho más lento que el PC
       if (mucho()) { this.brazos(); yield; t0 = performance.now(); }
       if (x.en !== 'mundo') continue; const p = x.l; let k = null;
-      const prueba = (sx, sz, g, extra) => { let lado = null, costo = 0; for (const s of [1, -1]) { const gl = g + s * Math.PI / 2, bx = sx + Math.sin(gl) * .42, bz = sz + Math.cos(gl) * .42; if (libre(bx, bz, .1)) { const c = ruta(de, [sx, sz]).largo + extra + Math.abs(Math.atan2(Math.sin(gl - this.giro()), Math.cos(gl - this.giro()))) * .03; if (lado === null || c < costo) { lado = { x: bx, z: bz, g: gl }; costo = c; } } } if (lado && (!k || costo < k.costo)) k = { item: x, x: sx, z: sz, g, lado, costo, cama: p.y > .15 }; };
+      const prueba = (sx, sz, g, extra) => { let lado = null, costo = 0; for (const s of [1, -1]) { const gl = g + s * Math.PI / 2, bx = sx + Math.sin(gl) * .42, bz = sz + Math.cos(gl) * .42; if (libre(bx, bz, .1)) { const c = ruta(de, [sx, sz]).largo + extra + Math.abs(Math.atan2(Math.sin(gl - this.giro()), Math.cos(gl - this.giro()))) * .03 + (this.tapa(bx, bz).length ? .8 : 0); if (lado === null || c < costo) { lado = { x: bx, z: bz, g: gl, limpio: !this.tapa(bx, bz).length }; costo = c; } } } if (lado && (!k || costo < k.costo)) k = { item: x, x: sx, z: sz, g, lado, costo, cama: p.y > .15 }; };
       if (p.y > .15 && p.z < -.3) for (const dx of [0, .2, -.2, .4, -.4]) { if (mucho()) { this.brazos(); yield; t0 = performance.now(); } const sx = Math.max(-1.45, Math.min(-.25, p.x + dx)); prueba(sx, -.2, Math.atan2(p.x - sx, p.z + .2), Math.abs(dx)); } // está sobre la cama: desde el borde
       else { if (hyp(p.x, p.z, l.x, l.z) > 3.6) continue; for (let i = 0; i < 16; i++) { if (mucho()) { this.brazos(); yield; t0 = performance.now(); } const g = i * Math.PI / 8, c = Math.cos(g), s = Math.sin(g), sx = p.x - (mano.x * c + mano.z * s), sz = p.z - (mano.z * c - mano.x * s); if (libre(sx, sz)) prueba(sx, sz, g, 0); } if (!k) for (let i = 0; i < 16; i++) for (const r of [.3, .4, .5]) { if (mucho()) { this.brazos(); yield; t0 = performance.now(); } const g = i * Math.PI / 8, sx = p.x - Math.sin(g) * r, sz = p.z - Math.cos(g) * r; if (libre(sx, sz)) prueba(sx, sz, g, r); } }
       if (k && (!mejor || k.costo < mejor.costo)) mejor = k;
@@ -228,7 +233,7 @@ export class Canasto {
         if (!this.cargada) { if (this.cosa.en === 'tuya') { this.soltarBrazos(); yo.mira = vida.ojos; yield; continue; } yield* this.levanta(); continue; }
         if (!this.quedan.length) break; const q = yield* this.elige(); if (!q) { this.brazos(); yo.mira = vida.ojos; yield; continue; } // las que faltan las tiene la persona en la mano
         const x = q.item, vale = () => this.items.get(x.d.id) === x && x.en === 'mundo';
-        yield* this.camina(q.x, q.z, q.lado.g); if (!vale()) continue;
+        yield* this.camina(q.x, q.z, q.lado.g); if (!vale() || q.lado.limpio && this.tapa(q.lado.x, q.lado.z).length) continue; // mientras llegaba le pusieron ropa ahí: busca de nuevo
         yield* this.deja(q.lado.x, q.lado.z); yield* this.camina(q.x, q.z, q.g); if (!vale()) continue;
         // toma la prenda: agachado como en la grabación; en la cama, estirando los brazos
         const re = yo.ac.recoger; let a = null; yo.mira = x.pos; if (!q.cama) { yo.hacer('recoger', { vel: 2.6, ent: .2, sal: .25 }); a = yo.accion; while (yo.accion === a && a.q < re.marca) { if (a.q > re.marca - 24) yo.alcanzar('D', V().copy(x.pos)); yield; } }

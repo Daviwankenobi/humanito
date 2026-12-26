@@ -2,7 +2,7 @@
 // Fases: nada, carga, letrero, listo, canasto, recoge, capucha, sentado, siguiente.
 // Nunca corre a la vez que el módulo 1 (consulta.js). Escondido no cuesta nada: la pieza no está en la escena, y las luces y la sombra quedan como siempre.
 import * as THREE from 'three';
-import { G } from './cuerpo.js';
+import { G, parejo } from './cuerpo.js';
 import { suyo } from './apariencia.js';
 import { BotonMesa } from './boton.js';
 import { PIEZA, V, Pieza } from './pieza.js';
@@ -51,7 +51,7 @@ export class Modulo2 {
   }
   get limites() { return TAM; }
   get acostado() { return !!this.yo.asiento?.cama; }
-  get intocable() { return this.jugando && (!!this.yo.asiento?.lecho && !this.yo.sacable || !!this.util?.quiere_recibir); } // en la cama sin que toque sacarlo, o mientras le pasan el canasto
+  get intocable() { return this.jugando && (!!this.yo.asiento?.lecho && !this.yo.sacable || !!this.util?.quiere_recibir || !!this.util?.trabaja); } // en la cama sin que toque sacarlo, mientras le pasan el canasto o mientras trabaja
   aLocal(p, o = {}) { const c = Math.cos(this.giro), s = Math.sin(this.giro), x = p.x - this.x, z = p.z - this.z; o.x = x * c - z * s; o.y = p.y - this.y; o.z = x * s + z * c; return o; } // del mundo a la pieza
   punto(x, y, z, o = V()) { const c = Math.cos(this.giro), s = Math.sin(this.giro); return o.set(this.x + x * c + z * s, this.y + y, this.z - x * s + z * c); } // de la pieza al mundo, en alturas de humanito
 
@@ -66,7 +66,7 @@ export class Modulo2 {
     const { apariencia: ap } = this;
     return this.carga = (this.carga ?? Promise.resolve()).catch(() => { }).then(async () => {
       await ap.lista; this.capucha ??= await Capucha.cargar(this.modelo);
-      if (!this.movidos) { const r = await fetch('acciones-modulo2.json'); if (!r.ok) throw new Error('faltan los movimientos del módulo 2'); const d = await r.json(); if (!this.movidos) { this.yo.agregarAcciones(d); this.yo.ac.caminarPena.paso *= .8; /* medido: con el paso de la grabación, el pie apoyado resbalaba más que con esto */ this.movidos = true; } }
+      if (!this.movidos) { const r = await fetch('acciones-modulo2.json'); if (!r.ok) throw new Error('faltan los movimientos del módulo 2'); const d = await r.json(); if (!this.movidos) { this.yo.agregarAcciones(d); this.yo.ac.caminarPena = parejo(this.yo.ac.caminar); /* el caminar de siempre, igual de los dos lados; lo desganado se lo pone marchar(). La grabación 113_10 parecía cojera */ this.movidos = true; } }
       if (!this.caras) { const r = await fetch('caras-modulo2.json'); if (!r.ok) throw new Error('faltan las caras del módulo 2'); const d = await r.json(); this.caras = {}; for (const q in d) this.caras[q] = { triste: d[q].triste, parpadeo: cerrada(d[q].triste) }; }
       const { quien, pelo } = ap.actual, de = quien + '+' + pelo; if (this.telaDe !== de) { const g = await ap.prestada(TENIDA[quien], ropaNegra); if (this.tela && this.tela !== ap.piel.geometry) this.tela.dispose(); this.tela = g; this.telaDe = de; }
       const C = this.caras[quien]; if (!this.rabia.juegos.has(C)) this.rabia.juegos.set(C, this.rabia.arma(C)); return C;
