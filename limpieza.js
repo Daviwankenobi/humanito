@@ -20,10 +20,12 @@ const calcetin = c => J => { J.pon(cojin(.062, .04, .13, { arruga: .003, s: 2, n
 // ---- la basura
 const lata = (dib, acostada) => J => { const g = M4(0, 0, 0, 0, 0, acostada ? Math.PI / 2 : 0), pon = (f, c, y, o) => J.pon(f, c, g.clone().multiply(M4(0, y, 0)), o); pon(cil(.034, .034, .1, 16, true), '#ffffff', 0, { dib }); pon(cil(.028, .034, .008, 16), '#c9ced6', .054); pon(cil(.034, .028, .008, 16), '#c9ced6', -.054); };
 const papel = (r, s) => J => { const g = new THREE.IcosahedronGeometry(r, 2), p = g.attributes.position, v = V(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .2 * Math.sin(v.x * 95 + s) * Math.cos(v.y * 88 + s * 2) + .13 * Math.sin(v.z * 130 + s); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } g.computeVertexNormals(); J.pon(g, '#f1ecdf', M4(0, r * .85, 0)); };
-const pizza = J => { const c = '#c79a63'; J.pon(caja(.42, .012, .42, .005), c, M4(0, .008, 0)); J.pon(caja(.42, .012, .42, .005), '#d9ad74', M4(0, .17, -.27, -1.15)); for (const s of [-1, 1]) { J.pon(caja(.42, .05, .012, .004), c, M4(0, .03, s * .21)); J.pon(caja(.012, .05, .42, .004), c, M4(s * .21, .03, 0)); }
+const pizza = J => { const c = '#c79a63'; J.pon(caja(.42, .012, .42, .005), c, M4(0, .008, 0)); for (const s of [-1, 1]) { J.pon(caja(.42, .05, .012, .004), c, M4(0, .03, s * .21)); J.pon(caja(.012, .05, .42, .004), c, M4(s * .21, .03, 0)); }
   const f = new THREE.Shape(); f.moveTo(0, 0); f.lineTo(.175, -.062); f.quadraticCurveTo(.2, 0, .175, .062); f.closePath();
   for (const [ang, x, z] of [[.4, 0, 0], [1.35, -.01, -.01], [3.5, -.02, .02]]) { const t = M4(x, .018, z, 0, ang), pon = (g, c, m) => J.pon(g, c, t.clone().multiply(m)); pon(new THREE.ExtrudeGeometry(f, { depth: .012, bevelThickness: .004, bevelSize: .004, bevelSegments: 1, curveSegments: 5 }), '#ffc64f', M4(0, 0, 0, -Math.PI / 2)); pon(new THREE.CapsuleGeometry(.014, .11, 3, 8), '#c57a35', M4(.183, .012, 0, Math.PI / 2)); for (const [a, b] of [[.13, .025], [.14, -.03], [.08, 0]]) pon(cil(.018, .018, .006, 10), '#c23a2c', M4(a, .018, b)); } };
-const papas = J => { J.pon(cojin(.2, .09, .27, { arruga: .007, s: 6, exp: .3, n: 20 }), '#ffffff', M4(0, .045, 0), { dib: 'papas' }); for (const [x, z, r] of [[.02, .19, .3], [-.05, .22, 1.2], [.08, .24, 2.1], [-.1, .17, .7]]) J.pon(bola(.032, 9, 3, 0, 6.3, 0, .9), '#f5c659', M4(x, -.012, z, .2, r, .25)); };
+const tapa = J => J.pon(caja(.42, .012, .42, .005), '#d9ad74', M4(0, .006, .21)); // la tapa de la pizza, aparte: así él la cierra antes de llevársela
+const papas = J => { J.pon(cojin(.2, .09, .27, { arruga: .007, s: 6, exp: .3, n: 20 }), '#ffffff', M4(0, .045, 0), { dib: 'papas' }); };
+const sueltas = J => { for (const [x, z, r] of [[.02, .19, .3], [-.05, .22, 1.2], [.08, .24, 2.1], [-.1, .17, .7]]) J.pon(bola(.032, 9, 3, 0, 6.3, 0, .9), '#f5c659', M4(x, -.012, z, .2, r, .25)); };
 const vaso = J => { J.pon(cil(.045, .033, .13), '#f6efe0'); J.pon(cil(.0465, .042, .05, 16, true), '#dd5a45'); J.pon(cil(.049, .049, .012), '#ffffff', M4(0, .068, 0)); J.pon(cil(.005, .005, .13, 6), '#35a0c8', M4(.012, .12, 0, 0, 0, -.16)); };
 const platano = J => { const g = tubo([V(0, .06, 0), V(.05, .062, 0), V(.1, .03, 0), V(.15, .006, 0)], .017, 10, 7), p = g.attributes.position; for (let j = 0; j < p.count; j++) p.setY(j, Math.max(.003, p.getY(j))); g.scale(1, .8, 1.3); g.computeVertexNormals(); for (let i = 0; i < 4; i++) J.pon(g, '#f2c93c', M4(0, 0, 0, 0, i * 1.57 + .3)); J.pon(cil(.009, .016, .05, 8), '#8a6a24', M4(0, .075, 0)); };
 const corazon = J => { J.pon(new THREE.LatheGeometry([[.001, 0], [.026, .004], [.03, .016], [.014, .035], [.013, .05], [.03, .07], [.026, .082], [.001, .078]].map(p => new THREE.Vector2(...p)), 14), '#f0dfae'); J.pon(bola(.029, 12, 4, 0, 6.3, 0, .8), '#c8372d', M4(0, .058, 0)); J.pon(cil(.003, .003, .03, 6), '#5a3a1c', M4(0, .097, 0, 0, 0, .3)); };
@@ -37,19 +39,20 @@ export const ROPA = [
   cosa('polera-cama', polera('#7d8fb8', 9), -1.35, -.5, .3, PIEZA.cama.alto + .029, { cama: true, inclina: [0, .08] }), cosa('pantalon-cama', pantalon('#8a5a3c', 6), -.75, -.4, 1.5, PIEZA.cama.alto - .006, { cama: true, inclina: [.35, 0] })];
 const VEL = PIEZA.velador.alto; // lo que está sobre el velador
 export const BASURA = [
-  cosa('pizza', pizza, .05, .5, .35), cosa('lata-roja', lata('lataR', true), -.18, .15, .6), cosa('lata-azul', lata('lataA'), .52, .36), cosa('lata-verde', lata('lataV', true), .95, .4, 2), cosa('papel-1', papel(.05, 1), -.6, .85), cosa('papel-2', papel(.042, 4), .75, .95), cosa('papel-3', papel(.046, 7), 1.25, .55),
-  cosa('papel-4', papel(.04, 9), -.15, -.18), cosa('papas', papas, -1.05, .55, .7), cosa('vaso', vaso, .3, -.12), cosa('platano', platano, -.42, .42, .4), cosa('manzana', corazon, .28, .95), cosa('vaso-velador', vaso, .01, -.88, 0, VEL), cosa('papel-velador', papel(.036, 3), .18, -.84, 0, VEL)];
+  cosa('pizza', pizza, .05, .5, .35, .014, { tapa, bisagra: [0, .054, -.21], abre: 1.62 }), cosa('lata-roja', lata('lataR', true), -.18, .15, .6), cosa('lata-azul', lata('lataA'), .52, .36), cosa('lata-verde', lata('lataV', true), .95, .4, 2), cosa('papel-1', papel(.05, 1), -.6, .85), cosa('papel-2', papel(.042, 4), .75, .95), cosa('papel-3', papel(.046, 7), 1.25, .55),
+  cosa('papel-4', papel(.04, 9), -.15, -.18), cosa('papas', papas, -1.05, .55, .7), cosa('papas-sueltas', sueltas, -1.05, .55, .7), cosa('vaso', vaso, .3, -.12), cosa('platano', platano, -.42, .42, .4), cosa('manzana', corazon, .28, .95), cosa('vaso-velador', vaso, .01, -.88, 0, VEL), cosa('papel-velador', papel(.036, 3), .18, -.84, 0, VEL)];
 
 // ---- todas las cosas de una lista en un solo dibujo
 export class Regadas {
   constructor(lista) {
-    const gs = lista.map(d => d.hacer().geometry), suma = f => gs.reduce((s, g) => s + f(g), 0), l = this.g = new THREE.BatchedMesh(lista.length, suma(g => g.attributes.position.count), suma(g => g.index.count), mat());
-    l.castShadow = l.receiveShadow = true; l.frustumCulled = l.perObjectFrustumCulled = l.sortObjects = false; this.lista = lista; this.cosas = new Map(lista.map((d, i) => [d.id, { d, n: l.addInstance(l.addGeometry(gs[i])), visto: true }])); gs.forEach(g => g.dispose());
-    Object.assign(this, { van: lista.length, M: new THREE.Matrix4(), Q: new THREE.Quaternion(), P: V(), E: new THREE.Euler(), UNO: V(1, 1, 1) }); this.reponer();
+    const tapas = lista.filter(d => d.tapa).map(d => { const J = new Junta(); d.tapa(J); return J.geo(); }), gs = [...lista.map(d => d.hacer().geometry), ...tapas], suma = f => gs.reduce((s, g) => s + f(g), 0), l = this.g = new THREE.BatchedMesh(gs.length, suma(g => g.attributes.position.count), suma(g => g.index.count), mat());
+    l.castShadow = l.receiveShadow = true; l.frustumCulled = l.perObjectFrustumCulled = l.sortObjects = false; this.lista = lista; this.cosas = new Map(lista.map((d, i) => [d.id, { d, n: l.addInstance(l.addGeometry(gs[i])), visto: true }])); lista.filter(d => d.tapa).forEach((d, i) => Object.assign(this.cosas.get(d.id), { tapa: l.addInstance(l.addGeometry(tapas[i])), ang: d.abre })); gs.forEach(g => g.dispose());
+    Object.assign(this, { van: lista.length, M: new THREE.Matrix4(), T: new THREE.Matrix4(), Q: new THREE.Quaternion(), P: V(), E: new THREE.Euler(), UNO: V(1, 1, 1) }); this.reponer();
   }
-  mover(id, posicion, quaternion) { this.g.setMatrixAt(this.cosas.get(id).n, this.M.compose(posicion, quaternion, this.UNO)); }
-  ver(id, si) { const c = this.cosas.get(id); if (c.visto === si) return; c.visto = si; this.g.setVisibleAt(c.n, si); this.van += si ? 1 : -1; this.g.visible = this.van > 0; }
-  reponer() { for (const d of this.lista) { const [rx, rz] = d.inclina ?? [0, 0]; this.mover(d.id, this.P.set(d.x, d.y, d.z), this.Q.setFromEuler(this.E.set(rx, d.giro, rz))); this.ver(d.id, true); } }
+  mover(id, posicion, quaternion, tam = 1) { const c = this.cosas.get(id); this.g.setMatrixAt(c.n, this.M.compose(posicion, quaternion, this.UNO.setScalar(tam))); if (c.tapa !== undefined) this.g.setMatrixAt(c.tapa, this.M.multiply(this.T.makeRotationX(-c.ang).setPosition(...c.d.bisagra))); }
+  cerrar(id, k) { const c = this.cosas.get(id); if (c.tapa !== undefined) c.ang = c.d.abre * (1 - k); } // la tapa, de abierta (0) a cerrada (1); se ve en el mover() siguiente
+  ver(id, si) { const c = this.cosas.get(id); if (c.visto === si) return; c.visto = si; this.g.setVisibleAt(c.n, si); if (c.tapa !== undefined) this.g.setVisibleAt(c.tapa, si); this.van += si ? 1 : -1; this.g.visible = this.van > 0; }
+  reponer() { for (const d of this.lista) { this.cerrar(d.id, 0); const [rx, rz] = d.inclina ?? [0, 0]; this.mover(d.id, this.P.set(d.x, d.y, d.z), this.Q.setFromEuler(this.E.set(rx, d.giro, rz))); this.ver(d.id, true); } }
 }
 
 // ---- las herramientas
