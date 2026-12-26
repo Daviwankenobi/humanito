@@ -18,7 +18,7 @@ export class Bosque {
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.5, 'rgba(0,0,0,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
     this.geoSombra = new THREE.CircleGeometry(.55, 24).rotateX(-Math.PI / 2); this.matSombra = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     this.anillo = new THREE.Mesh(new THREE.RingGeometry(.262, .3, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: AMARILLO, transparent: true, opacity: .9, depthWrite: false, toneMapped: false })); this.anillo.visible = false; this.anillo.renderOrder = 2; capa.add(this.anillo);
-    // ganchos: cómo camina, rodea y dónde pone el canasto
+    // ganchos: cómo camina y rodea
     const antes = yo.evita; yo.evita = (x, z) => antes?.(x, z) || this.frena(x, z);
     vida.desvio = q => this.desvio(q); vida.estorba = (x, z, margen) => this.estorba(x, z, margen);
   }
@@ -62,7 +62,7 @@ export class Bosque {
   sirve(x, z, y0) {
     const alto = (x, z) => { const s = this.superficie(x, y0 + .25, z, .5); return s && s.n > .9 ? s.y : null; }, y = alto(x, z); if (y === null || Math.abs(y - y0) > .05) return null;
     for (const [a, b] of [[.12, 0], [-.12, 0], [0, .12], [0, -.12]]) { const h = alto(x + a, z + b); if (h === null || Math.abs(h - y) > .05) return null; }
-    const { yo, vida } = this, p = { x, z }; if (this.arboles.some(a => hyp(a, p) < .9) || hyp(yo.raiz, p) < .45 || this.otros?.().some(a => hyp(a, p) < a.r + .3) || (vida.can.b && vida.can.m.visible && hyp(vida.can.pos, p) < .35)) return null;
+    const { yo, vida } = this, p = { x, z }; if (this.arboles.some(a => hyp(a, p) < .9) || hyp(yo.raiz, p) < .45 || this.otros?.().some(a => hyp(a, p) < a.r + .3)) return null;
     for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4; if (this.mundo.castRay(new this.R.Ray({ x, y: y + .5, z }, { x: Math.cos(g), y: 0, z: Math.sin(g) }), .45, true, undefined, G.rayoCuarto)) return null; }
     return y;
   }
@@ -84,7 +84,7 @@ export class Bosque {
     this.vida.choca(c, BROTE_SUELTO); if ((b.t += dt) > this.espera) { this.guardarBrote(); return; }
     if (b.flota) { this.vida.flotar(c, b.p); return; }
     if (b.no) return; const v = c.b.linvel(), rapidez = Math.hypot(v.x, v.y, v.z), s = this.superficie(c.pos.x, c.pos.y + .05, c.pos.z, 60); if (!s || s.n < .9 || rapidez >= 2.5) return;
-    const alto = c.pos.y - s.y; if (alto > c.r + .05 && !(rapidez < .2 && b.t > .6 && alto < .45)) return; // la segunda parte: quedó quieto sobre el canasto
+    const alto = c.pos.y - s.y; if (alto > c.r + .05 && !(rapidez < .2 && b.t > .6 && alto < .45)) return; // la segunda parte: quedó quieto sobre algo
     const q = this.lugar(c.pos.x, c.pos.z, s.y);
     if (!q) { b.no = true; this.suena('no'); c.b.setLinvel({ x: 0, y: 2.2, z: 0 }, true); return; }
     this.guardarBrote(); this.plantar(q.x, q.y, q.z);

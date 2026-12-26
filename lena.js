@@ -89,7 +89,7 @@ export class Lena {
   libreEn(x, z, a) { // ¿se puede parar ahí a talar?
     const { yo, vida, bosque, mundo, R } = this, y = a.y, s = bosque.superficie(x, y + .25, z, .5); if (!s || Math.abs(s.y - y) > .05) return false;
     for (const [i, j] of [[.12, 0], [-.12, 0], [0, .12], [0, -.12]]) { const q = bosque.superficie(x + i, y + .25, z + j, .5); if (!q || Math.abs(q.y - y) > .06) return false; }
-    if (bosque.circulos().some(o => o !== a && Math.hypot(x - o.x, z - o.z) < bosque.radio(o) + .24) || (vida.can.b && vida.can.m.visible && hyp(vida.can.pos, { x, z }) < .34)) return false;
+    if (bosque.circulos().some(o => o !== a && Math.hypot(x - o.x, z - o.z) < bosque.radio(o) + .24)) return false;
     for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4; if (mundo.castRay(new R.Ray({ x, y: y + .5, z }, { x: Math.cos(g), y: 0, z: Math.sin(g) }), .36, true, undefined, G.rayoCuarto)) return false; }
     return true;
   }

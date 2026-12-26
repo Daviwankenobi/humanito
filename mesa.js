@@ -14,6 +14,7 @@ export class Mesa {
     const m = this.m = new THREE.Group(); m.add(mesa(PALETAS.madera)); m.visible = false; capa.add(m);
     const c = document.createElement('canvas'); c.width = 256; c.height = 160; const x = c.getContext('2d'); x.filter = 'blur(13px)'; x.fillStyle = 'rgba(0,0,0,.42)'; x.beginPath(); x.roundRect(34, 34, 188, 92, 20); x.fill(); // sombra suave en el piso: se ve aunque él esté lejos
     const s = new THREE.Mesh(new THREE.PlaneGeometry(MESA.ancho * 256 / 188, MESA.fondo * 160 / 92).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); s.position.y = .004; m.add(s);
+    yo.bordeAlto = ALTO; yo.borde = (x, z) => this.hay && this.suelo ? this.falta(x, z) : 9; // para que levante las manos antes de llegar (cuerpo.js, alzarManos)
     const frena = yo.evita, desvio = vida.desvio; yo.evita = (x, z) => frena?.(x, z) || this.frena(x, z); vida.desvio = q => desvio?.(q) ?? this.desvio(q); bosque.ocupado = (x, z) => this.hay && (this.falta(x, z) < .3 || !this.holgado(x, z) || this.oculto(x, z));
   }
   // ---- medidas
@@ -69,13 +70,13 @@ export class Mesa {
     yo.aparecer(p.x, this.y, p.z, Math.atan2(ojos.x - p.x, ojos.z - p.z), .25);
   }
   // ---- él la rodea
-  frena(x, z) { if (!this.hay || !this.suelo || this.arrima) return false; /* arrima: va a tomar algo de la mesa y se para pegado al borde */ const d = this.falta(x, z); return d < PASO && d < this.falta(this.yo.raiz.x, this.yo.raiz.z) - .004; } // acercarse demasiado no vale; alejarse siempre vale
+  frena(x, z) { if (!this.hay || !this.suelo || this.arrima || this.entra) return false; /* entra: pasa por detrás de la mesa a sentarse en la silla */ /* arrima: va a tomar algo de la mesa y se para pegado al borde */ const d = this.falta(x, z); return d < PASO && d < this.falta(this.yo.raiz.x, this.yo.raiz.z) - .004; } // acercarse demasiado no vale; alejarse siempre vale
   cruza(p, q, aire) { // ¿el camino recto de p a q pasa por la mesa, agrandada en aire?
     const [ax, az] = this.local(p.x, p.z), [bx, bz] = this.local(q.x, q.z), dx = bx - ax, dz = bz - az; let t0 = 0, t1 = 1;
     const h = this.h; for (const [a, d, lo, hi] of [[ax, dx, h.a0 - aire, h.a1 + aire], [az, dz, h.b0 - aire, h.b1 + aire]]) { if (Math.abs(d) < 1e-6) { if (a <= lo || a >= hi) return false; continue; } let u = (lo - a) / d, v = (hi - a) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 >= t1) return false; } return true;
   }
   desvio(q) { // si la mesa está en el camino, la esquina por la que conviene pasar (null: seguir derecho)
-    if (!this.hay || !this.suelo) return null; const [qa, qb] = this.local(q.x, q.z), { a0, a1, b0, b1 } = this.h; if (qa > a0 - .02 && qa < a1 + .02 && qb > b0 - .02 && qb < b1 + .02) q = this.afuera(qa, qb); // quiere algo que está en la mesa: llega hasta el borde
+    if (!this.hay || !this.suelo || this.entra) return null; const [qa, qb] = this.local(q.x, q.z), { a0, a1, b0, b1 } = this.h; if (qa > a0 - .02 && qa < a1 + .02 && qb > b0 - .02 && qb < b1 + .02) q = this.afuera(qa, qb); // quiere algo que está en la mesa: llega hasta el borde
     const p = this.yo.raiz, aire = (...L) => Math.max(0, Math.min(RODEA, ...L.map(p => this.falta(p.x, p.z) - .01))); if (!this.cruza(p, q, aire(p, q))) { this.va = this.lado = undefined; return null; }
     if (this.yo.bloqueado > .3 && this.va !== undefined && this.t - (this.veto?.t ?? -9) > 1) this.veto = { i: this.va, t: this.t }, this.yo.bloqueado = 0; // por esa esquina no hay paso: prueba la otra
     const E = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => this.punto(a > 0 ? a1 + ESQUINA : a0 - ESQUINA, b > 0 ? b1 + ESQUINA : b0 - ESQUINA)), hyp = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), malo = i => this.veto?.i === i && this.t - this.veto.t < 5 ? 6 : 0;
@@ -94,8 +95,8 @@ export class Mesa {
       if (this.colgado > 1.2) { this.colgado = .7; const s = g ? this.punto(g.a + Math.sign(g.a) * .3, g.b + (g.b < -HZ ? -.3 : .3)) : Math.abs(a) - HX > Math.abs(b) - HZ ? this.punto(Math.sign(a), 0) : this.punto(0, Math.sign(b)), u = V(s.x - this.x, 0, s.z - this.z).normalize(); yo.golpe('cadera', u, 1.1); yo.golpe('pecho', u, .9); }
     } else this.colgado = 0;
     this.tumbado = yo.estado === 'tomado' ? 0 : Math.max(0, this.tumbado + (yo.estado === 'depie' ? -2 : 1) * dt); if (this.tumbado > 14) { this.tumbado = 0; this.apartar(1, false); } // seguro: si pasa mucho rato sin poder pararse, reaparece al lado de la mesa
-    if (this.suelo && !this.llevada && this.g === 1 && yo.estado !== 'tomado' && !yo.asiento && yo.raiz.y - this.y < .3 && this.falta(yo.cadera.x, yo.cadera.z) === 0 && yo.cadera.y - this.y < ALTO + .1) { if ((this.trabado = (this.trabado ?? 0) + dt * (yo.estado === 'depie' ? 1 : .5)) > 1.2) { this.trabado = 0; this.apartar(); } } else this.trabado = 0; // quedó trabado dentro de la mesa y no alcanza a salir solo: pasa al lado
-    if (yo.estado === 'depie' && !yo.meta && !yo.accion && this.suelo) { const { x, z } = yo.raiz, d = this.falta(x, z); if (d < .13) { const [a, b] = this.local(x, z), p = d > 0 ? { x: 2 * x - this.cerca(a, b).x, z: 2 * z - this.cerca(a, b).z } : this.afuera(a, b), l = Math.hypot(p.x - x, p.z - z) || 1, k = Math.min(1, dt * .6 / l); yo.mover((p.x - x) * k, 0, (p.z - z) * k); } } // quedó metido en la mesa: se hace a un lado
+    if (this.suelo && !this.llevada && this.g === 1 && yo.estado !== 'tomado' && !yo.asiento && !this.entra && yo.raiz.y - this.y < .3 && this.falta(yo.cadera.x, yo.cadera.z) === 0 && yo.cadera.y - this.y < ALTO + .1) { if ((this.trabado = (this.trabado ?? 0) + dt * (yo.estado === 'depie' ? 1 : .5)) > 1.2) { this.trabado = 0; this.apartar(); } } else this.trabado = 0; // quedó trabado dentro de la mesa y no alcanza a salir solo: pasa al lado
+    if (yo.estado === 'depie' && !yo.meta && !yo.accion && !this.entra && this.suelo) { const { x, z } = yo.raiz, d = this.falta(x, z); if (d < .13) { const [a, b] = this.local(x, z), p = d > 0 ? { x: 2 * x - this.cerca(a, b).x, z: 2 * z - this.cerca(a, b).z } : this.afuera(a, b), l = Math.hypot(p.x - x, p.z - z) || 1, k = Math.min(1, dt * .6 / l); yo.mover((p.x - x) * k, 0, (p.z - z) * k); } } // quedó metido en la mesa: se hace a un lado
   }
   cerca(a, b) { const h = this.h; return this.punto(Math.max(h.a0, Math.min(h.a1, a)), Math.max(h.b0, Math.min(h.b1, b))); } // el punto del borde más cercano
   afuera(a, b) { const h = this.h, L = [[h.a1 - a, h.a1 + .2, b], [a - h.a0, h.a0 - .2, b], [h.b1 - b, a, h.b1 + .2], [b - h.b0, a, h.b0 - .2]].sort((p, q) => p[0] - q[0])[0]; return this.punto(L[1], L[2]); } // desde un lugar de la mesa, el más cercano afuera

@@ -1,6 +1,6 @@
 // Los objetos del juego para la consulta (fase 1). Medidas en "alturas de humanito", como todo lo demás. Todo está hecho aquí, sin archivos aparte.
 import * as THREE from 'three';
-import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js'; import { suyo } from './apariencia.js';
 const C = c => new THREE.Color(c), azar = n => { const s = Math.sin(n * 127.1) * 43758.5; return s - Math.floor(s); };
 
 // ---- la mesa: tablero de tablas con esquinas redondas y patas con "calcetín" de color
@@ -122,18 +122,19 @@ export function mochila() {
   const asa = new THREE.TorusGeometry(.045, .01, 8, 18, Math.PI).translate(0, .352, -F * .84); L.push(sinDibujo(liso(asa, HONDO))); const o = armar(L, materiales.tela ??= new THREE.MeshStandardMaterial({ map: papel().map, vertexColors: true, roughness: .85, side: THREE.DoubleSide })); return o;
 }
 // ---- el letrero, de pie detrás de la mesa y echado hacia atrás para leerlo desde arriba
-export const LETRERO = { ancho: 1.24, alto: .56, abajo: .6, inclina: .2, atras: .36 }, FRASE = [['No puedes jugar con la ', '*tablet'], ['hasta no ordenar tu ', '*mochila'], ['para el colegio y la ', '*mesa', '.']];
-export function letrero(frase = FRASE) {
-  const { ancho, alto, abajo, inclina } = LETRERO, o = new THREE.Group(), L = [], marco = '#cf9352';
+export const LETRERO = { ancho: 1.24, alto: .56, abajo: .6, inclina: .2, atras: .36, pata: .42 }, FRASE = [['No puedes jugar con la ', '*tablet'], ['hasta no ordenar tu ', '*mochila'], ['para el colegio y la ', '*mesa', '.']];
+export const LETRERO2 = { ...LETRERO, abajo: 1.2, pata: .57 }, FRASE2 = [['Antes de jugar con la ', '*tablet'], ['debes hacer que Humanito'], ['haga su ', '*tarea', '.']]; // etapa 2: más alto, para que él quepa sentado delante
+export function letrero(inicial = FRASE, medidas = LETRERO) {
+  let frase = inicial; const { ancho, alto, abajo, inclina, pata } = medidas, o = new THREE.Group(), L = [], marco = '#cf9352';
   const tabla = placa(ancho, alto, .06, .04, .01, 0).rotateX(Math.PI / 2).translate(0, 0, .02); L.push(sinDibujo(liso(tabla, marco)));
   for (const s of [-1, 1]) L.push(bolita(.013, s * (ancho / 2 - .034), alto / 2 - .034, .021, MOSTAZA, [1, 1, .5], 12, 8), bolita(.013, s * (ancho / 2 - .034), -alto / 2 + .034, .021, MOSTAZA, [1, 1, .5], 12, 8));
   const cara = new THREE.Group(), g = mergeGeometries(L.map(p => { const q = p.index ? p.toNonIndexed() : p; return q; })), t = new THREE.Mesh(g, papel()); t.castShadow = t.receiveShadow = true; cara.add(t);
   const W = 1024, H = Math.round(W * (alto - .06) / (ancho - .06)), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
-  const pintar = () => { x.clearRect(0, 0, W, H); x.fillStyle = CREMA; x.beginPath(); x.roundRect(0, 0, W, H, 44); x.fill(); x.font = '700 72px Baloo, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle'; const e = H / (frase.length + .7); frase.forEach((l, i) => { const an = l.reduce((s, p) => s + x.measureText(p.replace('*', '')).width, 0); let a = (W - an) / 2; for (const p of l) { const s = p.replace('*', ''); x.fillStyle = p[0] === '*' ? '#c8442f' : '#21405c'; x.fillText(s, a, e * (i + .85) + 5); a += x.measureText(s).width; } }); tx.needsUpdate = true; };
+  const pintar = () => { x.clearRect(0, 0, W, H); x.fillStyle = CREMA; x.beginPath(); x.roundRect(0, 0, W, H, 44); x.fill(); x.font = '700 72px Baloo, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle'; const e = H / (frase.length + .7); frase.forEach((l, i) => { const an = l.reduce((s, p) => s + x.measureText(suyo(p.replace('*', ''))).width, 0); let a = (W - an) / 2; for (const p of l) { const s = suyo(p.replace('*', '')); x.fillStyle = p[0] === '*' ? '#c8442f' : '#21405c'; x.fillText(s, a, e * (i + .85) + 5); a += x.measureText(s).width; } }); tx.needsUpdate = true; };
   pintar(); document.fonts?.load('700 72px Baloo').finally(pintar); const h = new THREE.Mesh(new THREE.PlaneGeometry(ancho - .06, alto - .06), new THREE.MeshStandardMaterial({ map: tx, transparent: true, roughness: .8 })); h.position.z = .0215; h.receiveShadow = true; cara.add(h);
   cara.position.set(0, abajo + alto / 2, 0); cara.rotation.x = -inclina; o.add(cara);
-  const pies = []; for (const s of [-1, 1]) { const x0 = s * (ancho / 2 - .2); pies.push(sinDibujo(liso(new THREE.CylinderGeometry(.024, .028, abajo + alto * .7, 14).translate(x0, (abajo + alto * .7) / 2, -.052), '#b87a40')), sinDibujo(liso(placa(.075, .28, .03, .028, .008, .028).translate(x0, 0, -.052), '#cf9352'))); }
-  const p = new THREE.Mesh(mergeGeometries(pies.map(q => q.index ? q.toNonIndexed() : q)), papel()); p.castShadow = p.receiveShadow = true; o.add(p); o.userData.cara = cara; o.userData.escribir = f => { frase = f ?? FRASE; pintar(); }; return o;
+  const pies = []; for (const s of [-1, 1]) { const x0 = s * pata; pies.push(sinDibujo(liso(new THREE.CylinderGeometry(.024, .028, abajo + alto * .7, 14).translate(x0, (abajo + alto * .7) / 2, -.052), '#b87a40')), sinDibujo(liso(placa(.075, .28, .03, .028, .008, .028).translate(x0, 0, -.052), '#cf9352'))); }
+  const p = new THREE.Mesh(mergeGeometries(pies.map(q => q.index ? q.toNonIndexed() : q)), papel()); p.castShadow = p.receiveShadow = true; o.add(p); o.userData.cara = cara; o.userData.patas = p; o.userData.pintar = pintar; o.userData.escribir = f => { frase = f ?? inicial; pintar(); }; return o;
 }
 // ---- etapa 2: la silla, mirando hacia +z, y el cuaderno abierto. El asiento a la altura justa para que él alcance la mesa
 export const SILLA = { asiento: .16, ancho: .3, alto: .43 };
@@ -152,6 +153,13 @@ export function cuadernoAbierto() { // en userData.hojas queda el dibujo de las 
     x.font = '700 66px Baloo, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = '#21405c'; x.fillText('Mi tarea', 100, 98); SUMAS.forEach((s, i) => x.fillText(s, 100, 254 + i * 117)); t.needsUpdate = true; };
   pintar(); document.fonts?.load('700 66px Baloo').finally(pintar);
   const P = []; for (const l of [-1, 1]) { const g = new THREE.PlaneGeometry(w, f, 12, 1).rotateX(-Math.PI / 2), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) { const k = (p.getX(i) * -l + w / 2) / w; p.setY(i, .0085 + .0145 * Math.max(0, Math.sin(Math.PI * Math.min(1, k * 1.04))) ** .8); u.setX(i, (u.getX(i) + (l > 0 ? 1 : 0)) / 2); } g.translate(l * w / 2, 0, 0); g.computeVertexNormals(); P.push(g); } // cada página se arquea un poco
-  const h = new THREE.Mesh(mergeGeometries(P), new THREE.MeshStandardMaterial({ map: t, roughness: .85, side: THREE.DoubleSide })); h.receiveShadow = true; o.add(h); o.userData.hojas = { x, t, pintar }; return o;
+  const h = new THREE.Mesh(mergeGeometries(P), new THREE.MeshStandardMaterial({ map: t, roughness: .85, side: THREE.DoubleSide })); h.receiveShadow = true; o.add(h); o.userData.hojas = { x, t, pintar };
+  // lo que él escribe: cuatro números en un dibujo aparte, que se van descubriendo. Así no hay que volver a pintar la hoja mientras juegan
+  const d = document.createElement('canvas'), r = new THREE.CanvasTexture(d); d.width = 512; d.height = 128; r.colorSpace = THREE.SRGBColorSpace; r.anisotropy = 8; const y = d.getContext('2d'), numeros = () => { y.clearRect(0, 0, 512, 128); y.font = '700 118px Baloo, sans-serif'; y.textAlign = 'center'; y.textBaseline = 'alphabetic'; y.fillStyle = '#c8442f'; RESPUESTAS.forEach((n, i) => y.fillText(n, 64 + i * 128, 106)); r.needsUpdate = true; }; numeros(); document.fonts?.load('700 118px Baloo').finally(numeros);
+  const q = new THREE.BufferGeometry(), po = new THREE.Float32BufferAttribute(48, 3), uv = new THREE.Float32BufferAttribute(32, 2), A = .036; q.setAttribute('position', po); q.setAttribute('uv', uv); q.setIndex(RESPUESTAS.flatMap((_, i) => [0, 1, 2, 2, 1, 3].map(k => k + i * 4))); q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), .25);
+  const e = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ map: r, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); e.renderOrder = 1; o.add(e);
+  const donde = i => ({ x: (362 / W - .5) * w * 2, z: ((230 + i * 117) / H - .5) * f, y: .0232 }); // el centro de cada respuesta en el cuaderno
+  const escribir = (i, k) => { const c = donde(i), x0 = c.x - A / 2, x1 = x0 + A * k; [[x0, -1, 0], [x0, 1, 0], [x1, -1, k], [x1, 1, k]].forEach(([a, s, u], j) => { po.setXYZ(i * 4 + j, a, c.y, c.z + s * A / 2); uv.setXY(i * 4 + j, (i + u) / 4, s < 0 ? 1 : 0); }); po.needsUpdate = uv.needsUpdate = true; e.visible = true; };
+  o.userData.tarea = { cuantas: RESPUESTAS.length, donde, escribir, borrar: () => { RESPUESTAS.forEach((_, i) => escribir(i, 0)); e.visible = false; } }; o.userData.tarea.borrar(); return o;
 }
-const SUMAS = ['2 + 3 =', '4 + 1 =', '6 − 2 =', '5 + 4 ='];
+const SUMAS = ['2 + 3 =', '4 + 1 =', '6 − 2 =', '5 + 4 ='], RESPUESTAS = ['5', '5', '4', '9'];

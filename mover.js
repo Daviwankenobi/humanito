@@ -18,20 +18,20 @@ export class Mover {
   asir(p) {
     const { mesa, utiles } = this; if (!mesa.hay || mesa.g < 1) return null; const [a, b] = mesa.local(p.x, p.z), y = p.y - mesa.y; let k = null;
     if (this.activo && !mesa.llevada) { const d = Math.hypot(Math.max(0, Math.abs(a) - HX), Math.max(0, Math.abs(b) - HZ), Math.max(0, y - MESA.alto - .06, MESA.alto - .12 - y)); if (d < .12) return { q: 'mesa', d: Math.max(0, d) }; }
-    for (const n in utiles.guarda) { const g = utiles.guarda[n]; if (g.llevada) continue; const [x, z0] = utiles.en(g, a, b), z = z0 - g.dz, h = y - g.y, asa = n === 'mochila' && Math.abs(x) < .08 && z < -.05 ? .05 : 0, fx = Math.abs(x) - g.hx, fz = Math.abs(z) - g.hz, fy = Math.max(0, h - g.alto - asa, -h), d = fx > 0 || fz > 0 ? Math.hypot(Math.max(0, fx), Math.max(0, fz), fy) : Math.hypot(Math.min(-fx, -fz), fy); if (!k || d < k.d) k = { q: n, d }; } // adentro cuenta la distancia a la pared más cercana
+    for (const n in utiles.guarda) { const g = utiles.guarda[n]; if (g.llevada || g.ocupada) continue; const [x, z0] = utiles.en(g, a, b), z = z0 - g.dz, h = y - g.y, asa = n === 'mochila' && Math.abs(x) < .08 && z < -.05 ? .05 : 0, fx = Math.abs(x) - g.hx, fz = Math.abs(z) - g.hz, fy = Math.max(0, h - g.alto - asa, -h), d = fx > 0 || fz > 0 ? Math.hypot(Math.max(0, fx), Math.max(0, fz), fy) : Math.hypot(Math.min(-fx, -fz), fy); if (!k || d < k.d) k = { q: n, d }; } // adentro cuenta la distancia a la pared más cercana
     return k;
   }
   rayo(o, d, max) { // lo primero que toca el rayo: { q, t, arriba }; arriba: entra por la boca, así que lo de adentro va primero
     const { mesa, utiles } = this; if (!mesa.hay || mesa.g < 1) return null; let k = null; const prueba = (q, x, z, giro, y, [x0, x1], [y0, y1], [z0, z1]) => {
       const c = Math.cos(giro), s = Math.sin(giro), px = o.x - x, pz = o.z - z, O = [px * c - pz * s, o.y - y, px * s + pz * c], D = [d.x * c - d.z * s, d.y, d.x * s + d.z * c]; let t0 = 0, t1 = max, eje = -1; for (const [i, lo, hi] of [[0, x0, x1], [1, y0, y1], [2, z0, z1]]) { if (Math.abs(D[i]) < 1e-6) { if (O[i] < lo || O[i] > hi) return; continue; } let u = (lo - O[i]) / D[i], v = (hi - O[i]) / D[i]; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; eje = i; } t1 = Math.min(t1, v); if (t0 > t1) return; }
       if (eje >= 0 && (!k || t0 < k.t)) k = { q, t: t0, arriba: eje === 1 }; };
-    if (this.activo && !mesa.llevada) prueba('mesa', mesa.x, mesa.z, mesa.giro, mesa.y, [-HX, HX], [0, utiles.letrero.visible ? LETRERO.abajo + LETRERO.alto : MESA.alto], [-HZ - (utiles.letrero.visible ? mesa.h.atras : 0), HZ]);
-    if (!k) for (const n in utiles.guarda) { const g = utiles.guarda[n], p = utiles.mundo(g); if (!g.llevada) prueba(n, p.x, p.z, p.giro, p.y, [-g.hx, g.hx], [0, g.alto], [g.dz - g.hz, g.dz + g.hz]); }
+    if (this.activo && !mesa.llevada) prueba('mesa', mesa.x, mesa.z, mesa.giro, mesa.y, [-HX, HX], [0, utiles.etapa === 1 ? LETRERO.abajo + LETRERO.alto : MESA.alto], [-HZ - (utiles.etapa === 1 ? mesa.h.atras : 0), HZ]);
+    if (!k) for (const n in utiles.guarda) { const g = utiles.guarda[n], p = utiles.mundo(g); if (!g.llevada && !g.ocupada) prueba(n, p.x, p.z, p.giro, p.y, [-g.hx, g.hx], [0, g.alto], [g.dz - g.hz, g.dz + g.hz]); }
     if (k) { const h = this.mundo.castRay(new this.R.Ray(o, d), k.t, true, undefined, G.rayoCuarto, undefined, mesa.cuerpo ?? undefined); if (h && h.timeOfImpact < k.t - .1) return null; } return k; // detrás de una pared no
   }
   // ---- tomarla. Devuelve un mango: llevar(p, giro) mientras la mano la tiene y soltar() al abrirla
   tomar(q, p, giro, lejos = false) {
-    const { mesa, utiles } = this, g = q === 'mesa' ? null : utiles.guarda[q], en = g ? utiles.mundo(g) : Object.assign(V(mesa.x, mesa.y, mesa.z), { giro: mesa.giro }); if (g?.llevada || !g && mesa.llevada) return null;
+    const { mesa, utiles } = this, g = q === 'mesa' ? null : utiles.guarda[q], en = g ? utiles.mundo(g) : Object.assign(V(mesa.x, mesa.y, mesa.z), { giro: mesa.giro }); if (g?.llevada || g?.ocupada || !g && mesa.llevada) return null;
     const m = { q, g, viva: true, lejos, p: p.clone(), giro0: giro.clone(), va: 0, des: V().copy(en).sub(p), g0: en.giro, y0: p.y, bien: { x: en.x, y: en.y, z: en.z, giro: en.giro }, llevar: (p, giro) => { m.p.copy(p); m.va = guino(giro, m.giro0); }, soltar: ya => this.soltar(m, ya) }; m.ahora = { ...m.bien }; this.mangos.add(m); this.suena('bote', 3);
     if (g) { g.llevada = true; g.puesta = false; for (const c of g.col) c.setEnabled(false); return m; }
     this.avisar(null); mesa.llevada = true; mesa.vida.cancelar(); if (mesa.yo.raiz.y > mesa.y + .2 && mesa.falta(mesa.yo.raiz.x, mesa.yo.raiz.z) < .1) mesa.apartar(1, true); m.L = utiles.tomar(); for (const [c, u] of m.L) if (u) c.b.setEnabled(false); mesa.cuerpo.setEnabled(false); return m; // lo que tiene encima va quieto, pegado a ella

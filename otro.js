@@ -6,9 +6,9 @@ const alTramo = (p, a, b) => { const x = b.x - a.x, z = b.z - a.z, k = Math.max(
 
 export class Otro {
   constructor(el, amigo, vida) { Object.assign(this, { el, amigo, vida, t: 0, espera: 3, hasta: 0, cariño: 0, risa: -99, mirando: 'tú' }); el.evita = (x, z) => amigo.estado === 'depie' && Math.hypot(x - amigo.raiz.x, z - amigo.raiz.z) < .5 && Math.hypot(x - amigo.raiz.x, z - amigo.raiz.z) < hyp(el.raiz, amigo.raiz); }
-  // ¿cabe de pie ahí? misma superficie, sin pared en el camino ni encima del canasto
+  // ¿cabe de pie ahí? misma superficie, sin pared en el camino
   cabe(p, desde, y) {
-    const { el, vida } = this; for (const [a, b] of [[0, 0], [.16, 0], [-.16, 0], [0, .16], [0, -.16]]) if (Math.abs(el.suelo(p.x + a, y, p.z + b) - y) > .05) return false; if (vida.can.b && vida.can.m.visible && hyp(p, vida.can.pos) < .45) return false;
+    const { el } = this; for (const [a, b] of [[0, 0], [.16, 0], [-.16, 0], [0, .16], [0, -.16]]) if (Math.abs(el.suelo(p.x + a, y, p.z + b) - y) > .05) return false;
     const dx = p.x - desde.x, dz = p.z - desde.z, l = Math.hypot(dx, dz); return l < .01 || !el.mundo.castRay(new el.R.Ray({ x: desde.x, y: y + .3, z: desde.z }, { x: dx / l, y: 0, z: dz / l }), l + .3, true, undefined, G.rayoCuarto);
   }
   tapado(p) { const o = this.vida.ojos, a = this.amigo.raiz, x = p.x - o.x, z = p.z - o.z, l = Math.hypot(x, z) || 1; return Math.abs((a.x - o.x) * z - (a.z - o.z) * x) / l < .5; } // detrás o delante de su amigo no lo ves bien
@@ -25,6 +25,6 @@ export class Otro {
     if (el.meta) { if (el.llego || el.bloqueado > .5 || this.t > this.hasta) { el.meta = null; this.aparta = false; this.espera = 2.5 + Math.random() * 5; this.mirando = Math.random() < .35 ? 'amigo' : 'tú'; } return; } this.aparta = false;
     if ((this.espera -= dt) > 0 && !(junto && d > 2.6)) return; this.espera = 3 + Math.random() * 4;
     if (d < 2.2 && Math.random() < .25) { this.mirando = 'tú'; el.saludo = 2.4; return; }
-    for (let i = 0; i < 10; i++) { const c = junto ? amigo.raiz : el.raiz, g = Math.random() * Math.PI * 2, r = junto ? .85 + Math.random() * .75 : .3 + Math.random() * .6, p = V(c.x + Math.sin(g) * r, el.raiz.y, c.z + Math.cos(g) * r); if (hyp(p, el.raiz) < .3 || (junto && alTramo(amigo.raiz, el.raiz, p) < .6) || (vida.can.b && vida.can.m.visible && alTramo(vida.can.pos, el.raiz, p) < .42) || (i < 7 && this.tapado(p)) || !this.cabe(p, el.raiz, el.raiz.y)) continue; return this.ir(p, hyp(p, el.raiz) > 1.8); }
+    for (let i = 0; i < 10; i++) { const c = junto ? amigo.raiz : el.raiz, g = Math.random() * Math.PI * 2, r = junto ? .85 + Math.random() * .75 : .3 + Math.random() * .6, p = V(c.x + Math.sin(g) * r, el.raiz.y, c.z + Math.cos(g) * r); if (hyp(p, el.raiz) < .3 || (junto && alTramo(amigo.raiz, el.raiz, p) < .6) || (i < 7 && this.tapado(p)) || !this.cabe(p, el.raiz, el.raiz.y)) continue; return this.ir(p, hyp(p, el.raiz) > 1.8); }
   }
 }

@@ -1,17 +1,16 @@
 // La vida del humanito: hambre, ánimo, comida, pelota y cariños. Mide todo en "alturas de humanito", igual que cuerpo.js.
 import * as THREE from 'three';
-import { G } from './cuerpo.js'; import { manzana, pan, carne, pelota, canasto, morder, brote, hacha } from './cosas.js';
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), grupo = (soy, choco) => (soy << 16) | choco, LIBRE = G.cosa, SIN_EL = grupo(32, 8 | 16 | 32), TUYA = grupo(32, 8 | 32);
+import { G } from './cuerpo.js'; import { manzana, pan, carne, pelota, morder, brote, hacha } from './cosas.js';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), grupo = (soy, choco) => (soy << 16) | choco, LIBRE = G.cosa, SIN_EL = grupo(32, 8 | 16 | 32), TUYA = grupo(32, 8 | 32), QUIETA = grupo(32, 8), ESPERA = 60; // ESPERA: segundos que la comida del menú queda flotando
 const TIPOS = { manzana: { r: .078, hace: manzana, valor: .28, bocados: 4 }, pan: { r: .082, hace: pan, valor: .32, bocados: 4 }, carne: { r: .08, hace: carne, valor: .42, bocados: 5 }, pelota: { r: .11, hace: pelota }, brote: { r: .09, hace: brote },
   // cosas largas: "eje" es su largo (se las toma por cualquier parte de él) y "ase" mantiene el punto por donde las tomaste
-  util: { r: .02, ase: true }, hacha: { r: .06, hace: hacha, eje: [V(0, -.17, 0), V(.02, .41, 0)], ase: true, faena: true, enMano: true }, leno: { r: .12, ase: true } }, CR = .2, CH = .15;
+  util: { r: .02, ase: true }, hacha: { r: .06, hace: hacha, eje: [V(0, -.17, 0), V(.02, .41, 0)], ase: true, faena: true, enMano: true }, leno: { r: .12, ase: true } };
 // distancia de un punto a una cosa: a su centro, a su eje si es larga, o a su superficie si es una caja (caja: la mitad de su ancho, alto y fondo)
 const hyp = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), alEje = (c, p) => { if (c.caja) { const q = V().copy(p).sub(c.pos).applyQuaternion(c.rot.clone().invert()), [a, b, d] = c.caja; return Math.hypot(Math.max(0, Math.abs(q.x) - a), Math.max(0, Math.abs(q.y) - b), Math.max(0, Math.abs(q.z) - d)) + q.length() * .02; } if (!c.eje) return c.pos.distanceTo(p); const a = V().copy(c.eje[0]).applyQuaternion(c.rot).add(c.pos), b = V().copy(c.eje[1]).applyQuaternion(c.rot).add(c.pos).sub(a), k = Math.max(0, Math.min(1, V().copy(p).sub(a).dot(b) / (b.lengthSq() || 1))); return a.addScaledVector(b, k).distanceTo(p); }, rota = (g, x, z) => [x * Math.cos(g) + z * Math.sin(g), z * Math.cos(g) - x * Math.sin(g)];
 
 export class Vida {
   constructor(R, mundo, yo, capa, guardado = {}) {
     Object.assign(this, { R, mundo, yo, gente: [yo], capa, t: 0, hambre: guardado.hambre ?? .6, animo: guardado.animo ?? .5, ojos: V(0, 3, 3), cosas: [], avisos: [], tarea: null, globo: null, globoHasta: 0, cariño: 0, risaDesde: -99, comidas: 0, patadas: 0, turno: 'tuyo', toqueT: -99, invita: 0, piensa: 0, lejosT: 0, nada: 0 });
-    this.can = { m: canasto(CR, CH), pos: V(), b: null, lugares: [null, null, null], espera: [0, 0, 0] }; this.can.m.visible = false; capa.add(this.can.m);
     const g = new THREE.IcosahedronGeometry(1, 0); this.migas = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .8 }), 96); this.migas.frustumCulled = false; this.migas.count = 0; this.mig = []; capa.add(this.migas);
   }
   get pel() { return this.cosas.find(c => c.tipo === 'pelota'); }
@@ -21,28 +20,29 @@ export class Vida {
     const { R } = this, T = TIPOS[tipo], r = extra.r ?? T.r, m = extra.m ?? T.hace(r), c = { eje: extra.eje ?? T.eje, caja: extra.caja, perdida: extra.perdida, ase: T.ase, grupos: extra.grupos, tipo, r, m, T, en, pos: V().copy(pos), rot: Q(), va: V(), qa: Q(), off: V(), quedan: T.bocados ?? 0, hasta: Infinity, escala: 1, imp: null }; this.capa.add(m); m.position.copy(pos); m.scale.setScalar(.01); c.escala = .01;
     c.b = this.mundo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setAngularDamping(tipo === 'pelota' ? .9 : 2.5).setLinearDamping(tipo === 'pelota' ? .25 : .1).setCanSleep(!!extra.duerme).setCcdEnabled(true));
     const d = extra.col ? extra.col.map(x => [x]) : tipo === 'hacha' ? [[R.ColliderDesc.capsule(.28, .022).setTranslation(0, .13, 0)], [R.ColliderDesc.cuboid(.095, .065, .03).setTranslation(.024, .39, 0)]] : tipo === 'pan' ? [[R.ColliderDesc.capsule(r * .55, r * .6).setRotation(Q().setFromAxisAngle(V(0, 0, 1), Math.PI / 2))]] : tipo === 'carne' ? [[R.ColliderDesc.ball(r * .86).setTranslation(r * .35, 0, 0)], [R.ColliderDesc.capsule(r * .5, r * .22).setRotation(Q().setFromAxisAngle(V(0, 0, 1), Math.PI / 2)).setTranslation(-r * 1.3, 0, 0)]] : [[R.ColliderDesc.ball(r * .96)]];
-    c.c = d.map(([x]) => this.mundo.createCollider(x.setDensity(tipo === 'pelota' ? .25 : .5).setFriction(tipo === 'pelota' ? .8 : 1).setRestitution(tipo === 'pelota' ? .62 : .12).setCollisionGroups(c.grupos ?? LIBRE), c.b)); this.cosas.push(c); if (en === 'canasto') this.activa(c, false); return c;
+    c.c = d.map(([x]) => this.mundo.createCollider(x.setDensity(tipo === 'pelota' ? .25 : .5).setFriction(tipo === 'pelota' ? .8 : 1).setRestitution(tipo === 'pelota' ? .62 : .12).setCollisionGroups(c.grupos ?? LIBRE), c.b)); this.cosas.push(c); return c;
   }
   activa(c, si) { c.b.setEnabled(si); }
   choca(c, g) { for (const x of c.c) x.setCollisionGroups(c.grupos ?? g); }
-  quitar(c) { const i = this.cosas.indexOf(c); if (i < 0) return; this.cosas.splice(i, 1); this.mundo.removeRigidBody(c.b); this.capa.remove(c.m); if (!c.m.userData.propio) c.m.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); c.en = 'nada'; const k = this.can.lugares.indexOf(c); if (k >= 0) this.can.lugares[k] = null; if (this.suya === c) this.suya = null; }
-  lugarEnCanasto(i) { const a = i * 2.094 + .5; return V(Math.cos(a) * CR * .44, CH * .86, Math.sin(a) * CR * .44).add(this.can.pos); }
-  ponerCanasto() { // a su lado, sobre la misma superficie, hacia tu derecha
-    const { yo } = this, { x, y, z } = yo.raiz, f = Math.atan2(this.ojos.x - x, this.ojos.z - z), prueba = (g, d) => { const px = x + Math.sin(g) * d, pz = z + Math.cos(g) * d; if (this.estorba?.(px, pz, CR + .12)) return null; for (const [a, b] of [[0, 0], [CR, 0], [-CR, 0], [0, CR], [0, -CR]]) if (Math.abs(yo.suelo(px + a, y, pz + b) - y) > .05) return null; if (this.mundo.castRay(new this.R.Ray({ x, y: y + .15, z }, { x: Math.sin(g), y: 0, z: Math.cos(g) }), d + CR, true, undefined, G.rayoCuarto)) return null; return V(px, y, pz); };
-    let p = null, gi = 1.5; for (const d of [.72, .55, .45]) { for (const g of [1.45, -1.45, 1.9, -1.9, 1, -1, 2.5, -2.5]) if (p = prueba(f + g, d)) { gi = g; break; } if (p) break; } p ??= V(x + Math.sin(f + 1.5) * .55, y, z + Math.cos(f + 1.5) * .55);
-    this.can.pos.copy(p); this.can.m.position.copy(p); this.can.m.visible = true; this.can.nace = this.t; if (this.can.b) this.mundo.removeRigidBody(this.can.b); this.can.b = this.mundo.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(p.x, p.y, p.z)); this.mundo.createCollider(this.R.ColliderDesc.cylinder(CH / 2, CR).setTranslation(0, CH / 2, 0).setCollisionGroups(grupo(32, 32)), this.can.b);
-    for (let i = 0; i < 3; i++) { const c = this.can.lugares[i]; if (c) { c.pos.copy(this.lugarEnCanasto(i)); c.b.setTranslation(c.pos, true); } else this.can.espera[i] = .1 + i * .15; }
-    let b = this.pel; if (b && (b.en === 'tuya')) return; const s = Math.sign(gi), q = [[gi - s * .75, .62], [gi + s * .7, .62], [-gi, .5], [0, .5]].map(([g, d]) => V(x + Math.sin(f + g) * d, y, z + Math.cos(f + g) * d)).find(p => Math.abs(yo.suelo(p.x, y, p.z) - y) < .05 && hyp(p, this.can.pos) > CR + .13 && !this.estorba?.(p.x, p.z, .13)) ?? V(x + Math.sin(f) * .4, y, z + Math.cos(f) * .4); q.y += .13;
+  quitar(c) { const i = this.cosas.indexOf(c); if (i < 0) return; this.cosas.splice(i, 1); this.mundo.removeRigidBody(c.b); this.capa.remove(c.m); if (!c.m.userData.propio) c.m.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); c.en = 'nada'; if (this.suya === c) this.suya = null; }
+  ponerPelota() { // a su lado, sobre la misma superficie, hacia tu derecha si cabe
+    const { yo } = this, { x, y, z } = yo.raiz, f = Math.atan2(this.ojos.x - x, this.ojos.z - z); this.sitio = V(x, y, z); let b = this.pel; if (b?.en === 'tuya') return;
+    const libre = (g, d) => { const p = V(x + Math.sin(f + g) * d, y, z + Math.cos(f + g) * d); return Math.abs(yo.suelo(p.x, y, p.z) - y) < .05 && !this.estorba?.(p.x, p.z, .13) && !this.mundo.castRay(new this.R.Ray({ x, y: y + .15, z }, { x: Math.sin(f + g), y: 0, z: Math.cos(f + g) }), d + .12, true, undefined, G.rayoCuarto) ? p : null; };
+    let q = null; for (const [g, d] of [[.7, .62], [1.5, .62], [-.7, .62], [-1.5, .62], [2.2, .55], [-2.2, .55], [0, .5]]) if (q = libre(g, d)) break; q ??= V(x + Math.sin(f) * .4, y, z + Math.cos(f) * .4); q.y += .13;
     if (b) { b.b.setTranslation(q, true); b.b.setLinvel(V(), true); b.b.setAngvel(V(), true); b.pos.copy(q); } else b = this.crear('pelota', q); this.turno = 'tuyo'; this.toqueT = this.t; this.invita = 0;
   }
   // ---- tus manos
-  masCerca(p) { let m = null, d = 1e9; for (const c of this.cosas) { if (c.en !== 'mundo' && c.en !== 'canasto' && !this.quitable(c)) continue; const x = alEje(c, p) - c.r * .9; if (x < d) { d = x; m = c; } } return m && { c: m, d }; }
-  rayo(o, d, max) { let m = null, t = max; for (const c of this.cosas) { if (c.en !== 'mundo' && c.en !== 'canasto' && !this.quitable(c)) continue; for (let i = 0, n = c.eje ? 6 : 0; i <= n; i++) { const u = n ? V().copy(c.eje[0]).lerp(c.eje[1], i / n).applyQuaternion(c.rot).add(c.pos).sub(o) : c.pos.clone().sub(o), k = u.dot(d); if (k > 0 && k < t && Math.sqrt(Math.max(0, u.lengthSq() - k * k)) < c.r + .06) { t = k; m = c; } } } return m && { c: m, t }; }
+  masCerca(p) { let m = null, d = 1e9; for (const c of this.cosas) { if (c.en !== 'mundo' && !this.quitable(c)) continue; const x = alEje(c, p) - c.r * .9; if (x < d) { d = x; m = c; } } return m && { c: m, d }; }
+  rayo(o, d, max) { let m = null, t = max; for (const c of this.cosas) { if (c.en !== 'mundo' && !this.quitable(c)) continue; for (let i = 0, n = c.eje ? 6 : 0; i <= n; i++) { const u = n ? V().copy(c.eje[0]).lerp(c.eje[1], i / n).applyQuaternion(c.rot).add(c.pos).sub(o) : c.pos.clone().sub(o), k = u.dot(d); if (k > 0 && k < t && Math.sqrt(Math.max(0, u.lengthSq() - k * k)) < c.r + .06) { t = k; m = c; } } } return m && { c: m, t }; }
   quitable(c) { return c.en === 'suya' && !!c.quitable; } // la tablet: se le puede quitar de las manos
-  agarrar(c, p, q = Q()) { if (this.quitable(c)) { this.suya = null; c.quitable = false; this.activa(c, true); c.b.setTranslation(c.pos, true); c.b.setRotation(c.rot, true); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); } else if (c.en !== 'mundo' && c.en !== 'canasto') return false; const k = this.can.lugares.indexOf(c); if (k >= 0) { this.can.lugares[k] = null; this.can.espera[k] = 1.4; this.activa(c, true); } c.en = 'tuya'; c.usada = false; c.tocada = true; c.off.copy(c.pos).sub(p); c.offL = c.ase ? c.off.clone().applyQuaternion(q.clone().invert()) : null; c.va.copy(p); c.rel = q.clone().invert().multiply(c.rot); c.qa.copy(q); c.b.setGravityScale(0, true); this.choca(c, TUYA); c.imp = null; if (c.tipo === 'pelota') this.tocaste(c); this.avisos.push(['agarrar', 1]); return true; }
+  agarrar(c, p, q = Q()) { if (this.quitable(c)) { this.suya = null; c.quitable = false; this.activa(c, true); c.b.setTranslation(c.pos, true); c.b.setRotation(c.rot, true); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); } else if (c.en !== 'mundo') return false; c.flota = null; c.en = 'tuya'; c.usada = false; c.tocada = true; c.off.copy(c.pos).sub(p); c.offL = c.ase ? c.off.clone().applyQuaternion(q.clone().invert()) : null; c.va.copy(p); c.rel = q.clone().invert().multiply(c.rot); c.qa.copy(q); c.b.setGravityScale(0, true); this.choca(c, TUYA); c.imp = null; if (c.tipo === 'pelota') this.tocaste(c); this.avisos.push(['agarrar', 1]); return true; }
   llevar(c, p, q) { if (c.en !== 'tuya' || !isFinite(p.x + p.y + p.z)) return; c.va.copy(p); if (q) c.qa.copy(q); }
   soltar(c, vel) { if (c.en !== 'tuya') return; c.en = 'mundo'; c.b.setGravityScale(1, true); this.choca(c, LIBRE); if (vel) c.b.setLinvel(vel, true); c.imp = null; c.suelta = this.t; if (c.tipo === 'pelota') this.tocaste(c); }
-  traerCanasto() { this.lejosT = 1.1; this.can.pos.y = -999; this.can.m.visible = false; this.can.espera.fill(.1); } // reaparece lleno a su lado
+  // la comida se elige en el menú y sale de a una: queda flotando en p hasta que la tomes. Pedir otra cambia la que estaba. false si ya tienes una en la mano
+  servir(tipo, p) {
+    if (this.vacio || this.cosas.some(c => c.T.valor && c.en === 'tuya')) return false; for (const c of this.cosas) if (c.T.valor && c.en === 'mundo') { c.flota = null; c.hasta = Math.min(c.hasta, this.t); }
+    const c = this.crear(tipo, p); c.rot.setFromEuler(new THREE.Euler(tipo === 'carne' ? 0 : .3, tipo === 'carne' ? .6 : 1, tipo === 'carne' ? -1.15 : .25)); c.b.setRotation(c.rot, true); c.flota = V().copy(p); c.sirve = this.t; this.avisos.push(['tomar', 1]); return true;
+  }
   traerPelota() { const { yo } = this, c = this.pel; if (!c || c.en !== 'mundo') return; const a = Math.atan2(this.ojos.x - yo.raiz.x, this.ojos.z - yo.raiz.z); c.b.setTranslation({ x: yo.raiz.x + Math.sin(a) * .8, y: yo.raiz.y + .6, z: yo.raiz.z + Math.cos(a) * .8 }, true); c.b.setLinvel(V(), true); c.b.setAngvel(V(), true); this.choca(c, LIBRE); c.imp = null; this.turno = 'tuyo'; this.toqueT = this.t; this.avisos.push(['bote', 5]); }
   tocaste(c) { if (c.tipo !== 'pelota') return; this.turno = 'suyo'; this.toqueT = this.t; this.invita = 0; c.imp = null; }
   acariciar(dt) { this.cariño += dt * 2; if (this.cariño > .9 && this.t - this.risaDesde > 4.5 && this.yo.estado === 'depie' && !this.suya && !this.enojado?.() && (!this.tarea || this.ocio)) { this.cariño = 0; this.risaDesde = this.t; this.empezar(this.reir()); } }
@@ -59,36 +59,35 @@ export class Vida {
   // ---- cada cuadro
   pensar(dt) {
     this.t += dt; const { yo } = this; if (!this.vacio) { this.hambre = Math.min(1, this.hambre + dt * .0032); this.animo = Math.max(0, this.animo - dt * .0012); } this.cariño = Math.max(0, this.cariño - dt); yo.decaido += ((this.hambre > .8 && !this.vacio ? 1 : 0) - yo.decaido) * Math.min(1, dt);
-    this.canastoYlugar(dt);
+    this.pelotaYlugar(dt);
     if (yo.estado !== 'depie') { if (this.tarea) this.cancelar(); yo.mira = this.ojos; } else {
       if (this.tarea) { if (this.tarea.next(dt).done) { this.tarea = null; this.ocio = false; } } if (!this.tarea && (this.piensa -= dt) <= 0) { this.piensa = .2; this.elegir(); } if (!this.tarea) this.mirarAlgo();
     }
     for (const c of [...this.cosas]) { // aparecen creciendo, se van achicando
-      const m = c.t0 > this.t - .35 ? 0 : c.hasta < this.t ? 0 : 1; c.escala += (m - c.escala) * Math.min(1, dt * 12); if (c.hasta < this.t && c.escala < .03) { this.quitar(c); continue; } if (c.en === 'mundo' && (c.pos.y < yo.raiz.y - 14 || c.pos.y < -60 || hyp(c.pos, yo.raiz) > 18)) { if (c.tipo === 'pelota') { c.b.setTranslation(yo.raiz.clone().add(V(.3, .6, .3)), true); c.b.setLinvel(V(), true); } else if (c.perdida) c.perdida(c); else this.quitar(c); }
+      const m = c.t0 > this.t - .35 ? 0 : c.hasta < this.t ? 0 : 1; c.escala += (m - c.escala) * Math.min(1, dt * 12); if (c.flota) { this.choca(c, QUIETA); this.flotar(c, c.flota); if (this.t - c.sirve > ESPERA) { c.flota = null; c.hasta = this.t; } } if (c.hasta < this.t && c.escala < .03) { this.quitar(c); continue; } if (c.en === 'mundo' && (c.pos.y < yo.raiz.y - 14 || c.pos.y < -60 || hyp(c.pos, yo.raiz) > 18)) { if (c.tipo === 'pelota') { c.b.setTranslation(yo.raiz.clone().add(V(.3, .6, .3)), true); c.b.setLinvel(V(), true); } else if (c.perdida) c.perdida(c); else this.quitar(c); }
     }
     const libres = this.cosas.filter(c => c.T.valor && c.en === 'mundo'); if (libres.length > 6) libres[0].hasta = Math.min(libres[0].hasta, this.t);
     if (this.t > this.globoHasta) { const u = this.t % 8, b = this.pel; this.globo = yo.estado !== 'depie' || this.vacio ? null : this.tarea && !this.ocio ? null : this.hambre > .5 && u < 4 ? 'comida' : this.hambre <= .5 && this.turno === 'tuyo' && b?.en === 'mundo' && u > 4 && this.t - this.toqueT > 10 ? 'pelota' : null; }
   }
   decir(g, s = 2.2) { this.globo = g; this.globoHasta = this.t + s; }
-  // el juego de la consulta parte con el espacio limpio: sin canasto, comida ni pelota, y mientras dura no le da hambre. Al terminar, todo reaparece a su lado
+  // el juego de la consulta parte con el espacio limpio: sin comida ni pelota, y mientras dura no le da hambre. Al terminar, la pelota reaparece a su lado
   vaciar(si) {
     this.vacio = si; this.globo = null; this.globoHasta = 0; this.piensa = .6; this.lejosT = 0; if (!si) { this.toqueT = this.t; return; }
-    this.cancelar(); for (const c of [...this.cosas]) this.quitar(c); this.mig.length = 0; const n = this.can; if (n.b) this.mundo.removeRigidBody(n.b); n.b = null; n.pos.y = -999; n.m.visible = false; n.espera.fill(.1);
+    this.cancelar(); for (const c of [...this.cosas]) this.quitar(c); this.mig.length = 0; this.sitio = undefined;
   }
-  canastoYlugar(dt) {
-    if (this.vacio) return; const { yo, can } = this; if (yo.estado === 'depie') { const mal = !can.b || hyp(can.pos, yo.raiz) > 4.5 || Math.abs(can.pos.y - yo.raiz.y) > .3; this.lejosT = mal ? this.lejosT + dt : 0; if (this.lejosT > (can.b ? 1.2 : .1)) { this.lejosT = 0; this.ponerCanasto(); } }
-    if (!can.b) return; for (let i = 0; i < 3; i++) if (!can.lugares[i] && (can.espera[i] -= dt) <= 0) { const c = this.crear(['manzana', 'carne', 'pan'][i], this.lugarEnCanasto(i), 'canasto'); c.rot.setFromEuler(new THREE.Euler(i === 1 ? 0 : .3, i === 1 ? .6 : i * 2 + 1, i === 1 ? -1.15 : .25)); c.b.setRotation(c.rot, true); can.lugares[i] = c; }
+  pelotaYlugar(dt) { // si se fue lejos o a otra superficie, su pelota va con él
+    if (this.vacio || this.yo.estado !== 'depie') return; const { yo, sitio } = this, mal = !this.pel || !sitio || hyp(sitio, yo.raiz) > 4.5 || Math.abs(sitio.y - yo.raiz.y) > .3; this.lejosT = mal ? this.lejosT + dt : 0; if (this.lejosT > (sitio === undefined ? .1 : 1.2)) { this.lejosT = 0; this.ponerPelota(); }
   }
   mirarAlgo() { const { yo } = this; if (this.enojado?.()) { yo.mira = this.ojos; return; } /* con rabia te mira a ti */ let m = null, dm = 3; for (const c of this.cosas) if (c.en === 'tuya' || (c.tipo === 'pelota' && c.en === 'mundo' && V().copy(c.b.linvel()).length() > .6)) { const d = c.pos.distanceTo(yo.raiz); if (d < dm) { dm = d; m = c; } } yo.mira = m ? m.pos : this.ojos; }
   empezar(g, ocio = false) { this.cancelar(); this.tarea = g; this.ocio = ocio; this.yo.saludo = Math.min(this.yo.saludo ?? 0, .0001); }
   cancelar() { const { yo } = this, g = this.tarea; this.tarea = null; if (g?.cierra) g.return(); /* deja todo en orden: si estaba sentado, se para */ this.ocio = false; yo.meta = null; yo.alcanzar('D', null); yo.alcanzar('I', null); yo.cierra.D = yo.cierra.I = 0; yo.terminar?.(); this.dejar(); for (const c of this.cosas) if (c.en === 'mundo' && this.suya !== c) { this.choca(c, c === this.pel ? LIBRE : LIBRE); } }
   dejar() { // suelta lo que tiene en la mano
-    const c = this.suya, { yo } = this; if (!c) return; this.suya = null; c.en = 'mundo'; this.activa(c, true); c.b.setTranslation(c.pos, true); c.b.setRotation(c.rot, true); c.b.setLinvel(yo.p.pecho.b.linvel(), true); c.b.setGravityScale(1, true); this.choca(c, SIN_EL); c.suelta = this.t; yo.cierra.D = yo.cierra.I = 0;
+    const c = this.suya, { yo } = this; if (!c || c.pegada) return; /* pegada: lo tienen tomado y no la suelta (tablet.js) */ this.suya = null; c.en = 'mundo'; this.activa(c, true); c.b.setTranslation(c.pos, true); c.b.setRotation(c.rot, true); c.b.setLinvel(yo.p.pecho.b.linvel(), true); c.b.setGravityScale(1, true); this.choca(c, SIN_EL); c.suelta = this.t; yo.cierra.D = yo.cierra.I = 0;
   }
   // una cosa queda flotando quieta en p, girando despacio, esperando que la tomes
   flotar(c, p) { c.b.setGravityScale(0, true); c.b.setLinvel(V().copy(p).sub(c.b.translation()).multiplyScalar(10).clampLength(0, 12), true); c.b.setAngvel({ x: 0, y: 1.1, z: 0 }, true); }
   puede(c) { // ¿vale la pena ir? misma superficie y no demasiado lejos
-    const { yo } = this, d = hyp(c.pos, yo.raiz), h = c.pos.y - yo.raiz.y; if (c.imp && c.imp.p.distanceTo(c.pos) < .15 && this.t - c.imp.t < 25) return false; if (c.en === 'tuya') return d < 2.6 && h > -.15 && h < 1.7; return c.en === 'mundo' && c.hasta > this.t && d < 14 && h < .4 && h > -.12;
+    if (c.flota) return false; /* esa todavía te espera a ti */ const { yo } = this, d = hyp(c.pos, yo.raiz), h = c.pos.y - yo.raiz.y; if (c.imp && c.imp.p.distanceTo(c.pos) < .15 && this.t - c.imp.t < 25) return false; if (c.en === 'tuya') return d < 2.6 && h > -.15 && h < 1.7; return c.en === 'mundo' && c.hasta > this.t && d < 14 && h < .4 && h > -.12;
   }
   elegir() {
     const { yo } = this; if (yo.accion || yo.agarres.size) return; const an = this.antojo?.(); if (an) return this.empezar(an); if (this.enojado?.()) return; let m = null, dm = 1e9;
@@ -149,9 +148,9 @@ export class Vida {
     this.choca(b, LIBRE); if (!pego) { this.fallos = (this.fallos ?? 0) + 1; if (this.fallos > 2) { this.fallos = 0; this.turno = 'tuyo'; this.toqueT = this.t; } return; } this.fallos = 0; this.patadas++; this.turno = 'tuyo'; this.toqueT = this.t; this.animo = Math.min(1, this.animo + .07); this.hambre = Math.min(1, this.hambre + .015); yo.mira = this.ojos; if (this.patadas % 4 === 0) { this.decir('corazon', 2.4); this.avisos.push(['feliz', 1]); yield* this.accion('fiesta', { vel: 1.1 }); }
   }
   // ---- cambia de tamaño: las cosas crecen con él y siguen apoyadas
-  reescala(f) { const { yo } = this, van = this.vanConLaMesa?.(); for (const c of this.cosas) { if (van?.has(c)) continue; const y = yo.suelo(c.pos.x, c.pos.y, c.pos.z); c.pos.set(c.pos.x * f, y * f + (c.pos.y - y), c.pos.z * f); c.b.setTranslation(c.pos, true); c.va.multiplyScalar(f); if (c.imp) c.imp = null; } if (this.can.b) { this.can.pos.multiplyScalar(f); this.can.b.setTranslation(this.can.pos, true); } }
+  reescala(f) { const { yo } = this, van = this.vanConLaMesa?.(); for (const c of this.cosas) { if (van?.has(c)) continue; if (c.flota) { c.flota.multiplyScalar(f); c.pos.copy(c.flota); c.b.setTranslation(c.pos, true); continue; } const y = yo.suelo(c.pos.x, c.pos.y, c.pos.z); c.pos.set(c.pos.x * f, y * f + (c.pos.y - y), c.pos.z * f); c.b.setTranslation(c.pos, true); c.va.multiplyScalar(f); if (c.imp) c.imp = null; } this.sitio?.multiplyScalar(f); }
   dibujar(dt) {
-    for (const c of this.cosas) { c.m.position.copy(c.pos); c.m.quaternion.copy(c.rot); c.m.scale.setScalar(Math.max(.001, c.escala)); c.m.visible = c.en !== 'canasto' || this.can.m.visible; const so = c.en !== 'canasto'; if (c.som !== so) { c.som = so; c.m.traverse(x => { if (x.isMesh && !x.userData.sinSombra) x.castShadow = so; }); } } const n = this.can; n.m.position.copy(n.pos); if (n.nace !== undefined) { const k = Math.min(1, (this.t - n.nace) * 4); n.m.scale.setScalar(Math.max(.01, k * (1 + Math.sin(k * Math.PI) * .18))); }
+    for (const c of this.cosas) { c.m.position.copy(c.pos); c.m.quaternion.copy(c.rot); c.m.scale.setScalar(Math.max(.001, c.escala)); if (!c.som) { c.som = true; c.m.traverse(x => { if (x.isMesh && !x.userData.sinSombra) x.castShadow = true; }); } }
     const M = new THREE.Matrix4(); let i = 0; for (const p of this.mig) { p.t += dt; p.v.y -= 6 * dt; p.p.addScaledVector(p.v, dt); const y = this.yo.raiz.y + p.s; if (p.p.y < y) { p.p.y = y; p.v.set(0, 0, 0); } const s = p.s * Math.max(0, 1 - Math.max(0, p.t - 1.6)); this.migas.setMatrixAt(i, M.makeScale(s, s, s).setPosition(p.p)); this.migas.setColorAt(i, p.col); i++; } this.mig = this.mig.filter(p => p.t < 2.6); this.migas.count = i; this.migas.instanceMatrix.needsUpdate = true; if (this.migas.instanceColor) this.migas.instanceColor.needsUpdate = true;
   }
 }

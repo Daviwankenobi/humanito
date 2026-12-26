@@ -4,7 +4,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), CEN = 'vec3(0., .
 const LUZ = { transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }; // suma luz sin tapar tu cuarto
 
 // marca qué puntos del modelo son pelo (las cejas también son oscuras, pero son piezas chicas)
-const marcarPelo = g => {
+export const marcarPelo = g => {
   const n = g.attributes.position.count, P = g.attributes.position, C = g.attributes.color, I = g.index.array, pa = Int32Array.from({ length: n }, (_, i) => i), raiz = i => { while (pa[i] !== i) i = pa[i] = pa[pa[i]]; return i; }; for (let i = 0; i < I.length; i += 3) { pa[raiz(I[i])] = raiz(I[i + 1]); pa[raiz(I[i + 1])] = raiz(I[i + 2]); }
   const G = new Map(); for (let i = 0; i < n; i++) { const k = raiz(i), o = G.get(k) ?? { n: 0, c: 0, y: 0 }; o.n++; o.c += Math.max(C.getX(i), C.getY(i), C.getZ(i)); o.y += P.getY(i); G.set(k, o); }
   const cara = new Float32Array(n); for (let i = 0; i < n; i++) { const o = G.get(raiz(i)); o.lo = Math.min(o.lo ?? 9, P.getY(i)); o.hi = Math.max(o.hi ?? 0, P.getY(i)); o.z = Math.min(o.z ?? 9, P.getZ(i)); } for (let i = 0; i < n; i++) { const o = G.get(raiz(i)); if (o.n < 120 && o.c / o.n < .2 && o.lo > .68 && o.hi < .87 && o.z > .08) cara[i] = 1; } g.setAttribute('aCara', new THREE.BufferAttribute(cara, 1)); // cejas y boca de siempre: se guardan cuando pone otra cara
@@ -21,7 +21,7 @@ export class Cometa {
       s.fragmentShader = 'uniform float uBrillo, uR;\nvarying float vArde;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), vec3(1.05, .42, .4), vArde);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(vec3(.06, .28, .95), vec3(.95, .1, .02), uR) * uBrillo * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.4);');
     };
     // ---- el pelo nuevo, sobre el mismo esqueleto
-    let g = null; modelo.traverse(o => { if (o.isSkinnedMesh) g = o.geometry; }); const mp = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, name: 'cometa' }), pelo = this.pelo = new THREE.SkinnedMesh(g, mp); pelo.bind(piel.skeleton, piel.bindMatrix); piel.parent.add(pelo); vestir(pelo, nivel); pelo.visible = false; const base = mp.onBeforeCompile; mp.customProgramCacheKey = () => 'pelo-cometa';
+    let g = null; modelo.traverse(o => { if (o.isSkinnedMesh) g = o.geometry; }); const mp = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, name: 'cometa' }), pelo = this.pelo = new THREE.SkinnedMesh(g, mp); pelo.bind(piel.skeleton, piel.bindMatrix); piel.parent.add(pelo); vestir(pelo, nivel); pelo.visible = false; this.deSiempre = g; const base = mp.onBeforeCompile; mp.customProgramCacheKey = () => 'pelo-cometa';
     mp.onBeforeCompile = s => {
       base(s); Object.assign(s.uniforms, { uT: U.uT, uCrece: U.uCrece, uBrillo: U.uBrillo, uR: U.uR }); s.vertexShader = 'uniform float uT, uCrece, uR;\nvarying vec3 vP0;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(vColor.rgb, vec3(min(1., vColor.b * .95), vColor.g * .17, vColor.r * .1 + .004), uR);').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP0 = position; { vec3 d = transformed - ${CEN}; float l = length(d), k = max(0., l - .17); d.x += sin(uT * 2.1 + l * 5.) * k * k * .22; d.y += sin(uT * 1.6 + l * 4.) * k * k * .1; transformed = ${CEN} + d * uCrece; }`);
       s.fragmentShader = 'uniform float uT, uBrillo, uR;\nvarying vec3 vP0;\nfloat az(vec3 p) { return fract(sin(dot(p, vec3(12.7, 78.2, 37.7))) * 43758.5); }\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -43,6 +43,7 @@ export class Cometa {
   alternar() { if (this.fase === 'nada') this.espera = true; else if (this.fase === 'cometa') this.apagar(); else this.espera = false; } // botón del menú
   apagar() { this.fase = 'nada'; this.suena('cometaFin'); }
   get rojo() { return this.fase === 'enrabia' || this.fase === 'rabia'; }
+  usar(g) { this.pelo.geometry = g ?? this.deSiempre; } // un peinado puede traer su propio pelo levantado: azul en Cometa y rojo en Rabia
   pintar(r) { this.U.uR.value = r ? 1 : 0; for (const m of this.luces) m.blendDst = r ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor; } // el rojo se mezcla sin sumar luz, para que se vea en un cuarto claro
   enrojecer(junta = false) { this.espera = false; this.pintar(true); if (junta) { this.fase = 'enrabia'; return; } this.fase = 'rabia'; this.cambio = 1; this.onda = .1; } // Modo Rabia: lo maneja rabia.js
   punto(s, x, y, z) { const { raiz, giro } = this.yo, m = s === 'I' ? 1 : -1, c = Math.cos(giro), n = Math.sin(giro); return V(raiz.x + x * m * c + z * n, raiz.y + y, raiz.z - x * m * n + z * c); }
